@@ -785,6 +785,21 @@ export async function fetchLocations(type, params = {}) {
   }
 }
 
+/**
+ * Fetches every page of a locations list (the API caps each page at 100),
+ * so lists such as countries (~197) are returned in full.
+ */
+export async function fetchAllLocations(type, params = {}, maxPages = 50) {
+  const limit = 100;
+  const all = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const list = await fetchLocations(type, { ...params, page, limit });
+    all.push(...list);
+    if (list.length < limit) break;
+  }
+  return all;
+}
+
 export function stripMobileCountryCode(mobileVal, countryCode = "+91") {
   if (!mobileVal) return "";
   let s = String(mobileVal).trim();

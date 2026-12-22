@@ -5,7 +5,13 @@ import Stepper from "./Stepper";
 import OnboardingBottomBar from "./OnboardingBottomBar";
 import Icon from "./Icon";
 import CustomDropdown from "./CustomDropdown";
-import { fetchLocations } from "@/utils/newsMediaOnboarding";
+import { fetchLocations, fetchAllLocations } from "@/utils/newsMediaOnboarding";
+
+// Sorts dropdown options A–Z by label (case-insensitive)
+const sortOptionsAZ = (opts) =>
+  [...opts].sort((a, b) =>
+    String(a.label || "").localeCompare(String(b.label || ""), undefined, { sensitivity: "base" })
+  );
 
 const CURRENT_YEAR = new Date().getFullYear();
 const SINGLE_YEARS = Array.from(
@@ -90,9 +96,9 @@ export default function Step1OrganisationInfo({
       sublabel: c.dialCode ? `${c.dialCode}` : undefined,
     }));
     if (data?.countryId && !opts.some((o) => o.value === data.countryId) && data?.countryName) {
-      opts.unshift({ value: data.countryId, label: data.countryName });
+      opts.push({ value: data.countryId, label: data.countryName });
     }
-    return opts;
+    return sortOptionsAZ(opts);
   }, [countries, data?.countryId, data?.countryName]);
 
   const dialCodeOptions = useMemo(() => {
@@ -130,9 +136,9 @@ export default function Step1OrganisationInfo({
       label: s.name,
     }));
     if (data?.stateId && !opts.some((o) => o.value === data.stateId) && data?.stateName) {
-      opts.unshift({ value: data.stateId, label: data.stateName });
+      opts.push({ value: data.stateId, label: data.stateName });
     }
-    return opts;
+    return sortOptionsAZ(opts);
   }, [states, data?.stateId, data?.stateName]);
 
   const districtOptions = useMemo(() => {
@@ -141,10 +147,23 @@ export default function Step1OrganisationInfo({
       label: d.name,
     }));
     if (data?.districtId && !opts.some((o) => o.value === data.districtId) && data?.districtName) {
-      opts.unshift({ value: data.districtId, label: data.districtName });
+      opts.push({ value: data.districtId, label: data.districtName });
     }
-    return opts;
+    return sortOptionsAZ(opts);
   }, [districts, data?.districtId, data?.districtName]);
+
+  const cityOptions = useMemo(() => {
+    const opts = cities.map((c) => ({
+      value: c.id,
+      label: c.cityName || c.name,
+    }));
+    // Keep a previously saved city (e.g. typed in an older draft) selectable
+    const savedCityValue = data?.cityId || data?.cityName;
+    if (savedCityValue && !opts.some((o) => o.value === savedCityValue) && data?.cityName) {
+      opts.push({ value: savedCityValue, label: data.cityName });
+    }
+    return sortOptionsAZ(opts);
+  }, [cities, data?.cityId, data?.cityName]);
 
   // Fetch languages from API on mount
   useEffect(() => {
@@ -181,7 +200,7 @@ export default function Step1OrganisationInfo({
     async function loadCountries() {
       setLoadingCountries(true);
       try {
-        const list = await fetchLocations("country", { limit: 100 });
+        const list = await fetchAllLocations("country");
         if (isMounted && Array.isArray(list) && list.length > 0) {
           setCountries(list);
           if (data?.countryId && !data?.countryName) {
@@ -214,7 +233,7 @@ export default function Step1OrganisationInfo({
       }
       setLoadingStates(true);
       try {
-        const list = await fetchLocations("states", {
+        const list = await fetchAllLocations("states", {
           countryId,
           limit: 100,
         });
@@ -251,7 +270,7 @@ export default function Step1OrganisationInfo({
       }
       setLoadingDistricts(true);
       try {
-        const list = await fetchLocations("districts", {
+        const list = await fetchAllLocations("districts", {
           stateId,
           countryId,
           limit: 100,
@@ -290,7 +309,7 @@ export default function Step1OrganisationInfo({
       }
       setLoadingCities(true);
       try {
-        const list = await fetchLocations("cities", {
+        const list = await fetchAllLocations("cities", {
           countryId,
           stateId,
           ...(districtId ? { districtId } : {}),
@@ -895,6 +914,8 @@ export default function Step1OrganisationInfo({
                     id="country"
                     required
                     placeholder="Select Country"
+                    searchable
+                    searchPlaceholder="Search country..."
                     value={data?.countryId || ""}
                     onChange={(val) => {
                       const sel = countries.find((c) => c.id === val);
@@ -930,6 +951,8 @@ export default function Step1OrganisationInfo({
                     id="state"
                     required
                     placeholder={!data?.countryId ? "Select Country first" : loadingStates ? "Loading states..." : states.length === 0 ? "No states found" : "Select State"}
+                    searchable
+                    searchPlaceholder="Search state..."
                     value={data?.stateId || ""}
                     onChange={(val) => {
                       const sel = states.find((s) => s.id === val);
@@ -958,6 +981,8 @@ export default function Step1OrganisationInfo({
                     id="district"
                     required={districts.length > 0}
                     placeholder={!data?.stateId ? "Select State first" : loadingDistricts ? "Loading districts..." : districts.length === 0 ? "No districts found (Optional)" : "Select District"}
+                    searchable
+                    searchPlaceholder="Search district..."
                     value={data?.districtId || ""}
                     onChange={(val) => {
                       const sel = districts.find((d) => d.id === val);
@@ -980,31 +1005,40 @@ export default function Step1OrganisationInfo({
                   >
                     City / Town <span className="text-error font-bold">*</span>
                   </label>
-                  <input
-                    className="w-full h-[46px] px-4 bg-surface-container-low text-on-surface placeholder:text-on-surface-variant/60 font-body-md text-body-md rounded-lg focus:bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-secondary transition-all"
-                    id="city"
-                    list="city-suggestions"
-                    placeholder={!data?.stateId ? "Enter City / Town" : "e.g. Kochi, Pune, etc."}
-                    required
-                    type="text"
-                    value={data?.cityName || ""}
-                    onChange={(e) => {
-                      const typed = e.target.value;
-                      const matched = cities.find(
-                        (c) => (c.cityName || c.name || "").toLowerCase() === typed.trim().toLowerCase()
-                      );
-                      onChange({
-                        cityName: typed,
-                        city: typed,
-                        cityId: matched ? matched.id : "",
-                      });
-                    }}
-                  />
-                  <datalist id="city-suggestions">
-                    {cities.map((c) => (
-                      <option key={c.id} value={c.cityName || c.name} />
-                    ))}
-                  </datalist>
+                  {!data?.stateId || loadingCities || cities.length > 0 ? (
+                    <CustomDropdown
+                      id="city"
+                      required
+                      disabled={!data?.stateId}
+                      placeholder={!data?.stateId ? "Select State first" : loadingCities ? "Loading cities..." : "Select City / Town"}
+                      searchable
+                      searchPlaceholder="Search city / town..."
+                      value={data?.cityId || data?.cityName || ""}
+                      onChange={(val) => {
+                        const sel = cities.find((c) => c.id === val);
+                        const name = sel ? sel.cityName || sel.name || "" : "";
+                        onChange({
+                          cityId: sel ? sel.id : "",
+                          cityName: name,
+                          city: name,
+                        });
+                      }}
+                      options={cityOptions}
+                    />
+                  ) : (
+                    // No cities in the database for this state: let the user type one
+                    <input
+                      className="w-full h-[46px] px-4 bg-surface-container-low text-on-surface placeholder:text-on-surface-variant/60 font-body-md text-body-md rounded-lg focus:bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-secondary transition-all"
+                      id="city"
+                      placeholder="Enter City / Town"
+                      required
+                      type="text"
+                      value={data?.cityName || ""}
+                      onChange={(e) =>
+                        onChange({ cityName: e.target.value, city: e.target.value, cityId: "" })
+                      }
+                    />
+                  )}
                 </div>
 
                 {/* Field 5: Postal Code */}
