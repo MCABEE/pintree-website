@@ -21,7 +21,7 @@ import {
   setCachedDraft,
   sanitizeMockData,
   isDummyOwner,
-  fetchLocations,
+  fetchAllLocations,
   getActiveApplication,
   getApplicationById,
   PUBLICATION_TYPE_LABELS,
@@ -458,7 +458,7 @@ export default function Step3VerificationDocs({
     let isSubMounted = true;
     async function loadCountries() {
       try {
-        const list = await fetchLocations("country", {
+        const list = await fetchAllLocations("country", {
           status: "active",
           sort: "name_asc",
         });
@@ -469,6 +469,9 @@ export default function Step3VerificationDocs({
             label: c.name || "",
             sublabel: c.code || c.dialCode || "",
           }));
+          mapped.sort((a, b) =>
+            a.label.localeCompare(b.label, undefined, { sensitivity: "base" })
+          );
           setCountryOptions(mapped);
           const currCId = data?.registeredOfficeCountryId || data?.countryId || country;
           const matched = mapped.find(
@@ -1776,6 +1779,8 @@ export default function Step3VerificationDocs({
                       id="regCountry"
                       required
                       placeholder="Select Country"
+                      searchable
+                      searchPlaceholder="Search country..."
                       leadingIcon="location_on"
                       value={country}
                       onChange={(val) => {

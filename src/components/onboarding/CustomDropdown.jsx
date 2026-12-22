@@ -15,9 +15,13 @@ export default function CustomDropdown({
   dropdownClassName = "",
   leadingIcon = null,
   showSublabel = true,
+  searchable = false,
+  searchPlaceholder = "Search...",
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
   const dropdownRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   const isTechnicalCodeSublabel = (sub) => {
     if (!sub || typeof sub !== "string") return true;
@@ -133,6 +137,25 @@ export default function CustomDropdown({
     };
   }, [isOpen]);
 
+  // Reset the search when the menu closes; focus the search box when it opens
+  useEffect(() => {
+    if (!isOpen) {
+      setSearchTerm("");
+    } else if (searchable && searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
+  }, [isOpen, searchable]);
+
+  const query = searchTerm.trim().toLowerCase();
+  const visibleOptions =
+    searchable && query
+      ? normalizedOptions.filter(
+          (opt) =>
+            opt.label.toLowerCase().includes(query) ||
+            (opt.sublabel && String(opt.sublabel).toLowerCase().includes(query))
+        )
+      : normalizedOptions;
+
   const handleSelect = (val) => {
     if (onChange) {
       onChange(val);
@@ -208,14 +231,39 @@ export default function CustomDropdown({
           }`}
           style={{ minWidth: "100%" }}
         >
+          {/* Search box */}
+          {searchable && (
+            <div className="px-3 pt-2 pb-1">
+              <div className="flex items-center gap-2 h-[38px] px-3 rounded-lg bg-surface-container-low focus-within:ring-2 focus-within:ring-secondary">
+                <Icon name="search" className="text-on-surface-variant text-[18px] shrink-0" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setIsOpen(false);
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (visibleOptions.length > 0) handleSelect(visibleOptions[0].value);
+                    }
+                  }}
+                  placeholder={searchPlaceholder}
+                  autoComplete="off"
+                  className="w-full bg-transparent outline-none font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant/60"
+                />
+              </div>
+            </div>
+          )}
+
           {/* Options List */}
           <div className="max-h-60 overflow-y-auto py-1">
-            {normalizedOptions.length === 0 ? (
+            {visibleOptions.length === 0 ? (
               <div className="px-4 py-3 text-xs text-on-surface-variant text-center">
-                No options available
+                {query ? "No matches found" : "No options available"}
               </div>
             ) : (
-              normalizedOptions.map((opt, idx) => {
+              visibleOptions.map((opt, idx) => {
                 const isSelected = selectedOption && selectedOption.value === opt.value;
                 return (
                   <button

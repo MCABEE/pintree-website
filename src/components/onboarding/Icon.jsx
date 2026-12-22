@@ -47,6 +47,7 @@ import {
   MdLock,
   MdMarkEmailRead,
   MdContentCopy,
+  MdSearch,
 } from "react-icons/md";
 
 const ICON_MAP = {
@@ -96,6 +97,7 @@ const ICON_MAP = {
   lock: MdLock,
   mark_email_read: MdMarkEmailRead,
   content_copy: MdContentCopy,
+  search: MdSearch,
 };
 
 export default function Icon({ name, className = "", size = null }) {
