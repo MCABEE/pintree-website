@@ -89,8 +89,11 @@ export default function Step2FounderOwner({
   );
 
   // Sync session from live /users/profile + localStorage directly
+  const credentialsRegistered = Boolean(data?.credentialsRegistered);
   const syncUserSession = useCallback(async () => {
     if (typeof window === "undefined") return;
+    // The session now belongs to the organisation's own login, not the founder.
+    if (credentialsRegistered) return;
 
     // Purge obsolete legacy mock values from localStorage if present
     const rawStoredName = localStorage.getItem("pintree_user_full_name") || "";
@@ -229,7 +232,7 @@ export default function Step2FounderOwner({
         setCachedDraft({ owner: null, isAccountConnected: false });
       }
     }
-  }, [connectedOwner]);
+  }, [connectedOwner, credentialsRegistered]);
 
   useEffect(() => {
     syncUserSession();

@@ -73,7 +73,16 @@ export default function Step4ReviewSubmit({
     }
   }, [data]);
 
+  const emailVerified = Boolean(data?.officialEmailVerified);
+  const mobileVerified = Boolean(data?.primaryMobileVerified);
+  const credentialsRegistered = Boolean(data?.credentialsRegistered);
+
   useEffect(() => {
+    // The session now belongs to the organisation's own login, not the founder.
+    if (credentialsRegistered) {
+      setLiveOwner(null);
+      return;
+    }
     let isCancelled = false;
     async function loadLiveOwner() {
       const profile = await fetchAndPersistCurrentUserProfile();
@@ -95,7 +104,7 @@ export default function Step4ReviewSubmit({
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [credentialsRegistered]);
 
   // Fallback primary language lookup via locations if primaryLanguage name is missing
   useEffect(() => {
@@ -348,6 +357,11 @@ export default function Step4ReviewSubmit({
   const handleContinue = () => {
     if (!confirmed) {
       alert("Please confirm the statutory declaration before proceeding.");
+      return;
+    }
+    if (!emailVerified || !mobileVerified) {
+      alert("Please verify your official email address and primary mobile number in Step 3 before continuing.");
+      onJumpToStep?.(3);
       return;
     }
     if (onNext) {
@@ -1515,17 +1529,35 @@ export default function Step4ReviewSubmit({
                       <span className="font-label-sm text-label-sm text-on-surface-variant uppercase font-semibold">
                         Official Email Address
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold">
-                        ✓ Verified
-                      </span>
+                      {emailVerified ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold">
+                          ✓ Verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm font-semibold">
+                          Not verified
+                        </span>
+                      )}
                     </div>
                     <p className="font-body-lg text-body-lg font-bold text-on-surface mt-2 truncate">
                       {data?.officialEmail || "—"}
                     </p>
                   </div>
                   <div className="pt-3 border-t border-surface-container-highest flex items-center gap-2 text-on-surface-variant">
-                    <Icon name="check_circle" className="text-[16px]" />
-                    <span className="font-body-sm text-body-sm">OTP verification completed successfully on Step 3</span>
+                    {emailVerified ? (
+                      <>
+                        <Icon name="check_circle" className="text-[16px]" />
+                        <span className="font-body-sm text-body-sm">OTP verification completed successfully on Step 3</span>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToStep?.(3)}
+                        className="font-body-sm text-body-sm font-semibold text-error underline cursor-pointer"
+                      >
+                        Verify now
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1536,9 +1568,15 @@ export default function Step4ReviewSubmit({
                       <span className="font-label-sm text-label-sm text-on-surface-variant uppercase font-semibold">
                         Primary Mobile Number
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold">
-                        ✓ Verified
-                      </span>
+                      {mobileVerified ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm font-semibold">
+                          ✓ Verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm font-semibold">
+                          Not verified
+                        </span>
+                      )}
                     </div>
                     <p className="font-body-lg text-body-lg font-bold text-on-surface mt-2">
                       {data?.primaryMobileNumber
@@ -1547,8 +1585,20 @@ export default function Step4ReviewSubmit({
                     </p>
                   </div>
                   <div className="pt-3 border-t border-surface-container-highest flex items-center gap-2 text-on-surface-variant">
-                    <Icon name="check_circle" className="text-[16px]" />
-                    <span className="font-body-sm text-body-sm">SMS OTP verification completed successfully on Step 3</span>
+                    {mobileVerified ? (
+                      <>
+                        <Icon name="check_circle" className="text-[16px]" />
+                        <span className="font-body-sm text-body-sm">SMS OTP verification completed successfully on Step 3</span>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToStep?.(3)}
+                        className="font-body-sm text-body-sm font-semibold text-error underline cursor-pointer"
+                      >
+                        Verify now
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

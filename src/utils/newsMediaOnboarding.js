@@ -867,6 +867,10 @@ export function normalizeApplicationFromApi(raw) {
     documents: Array.isArray(raw.documents)
       ? raw.documents.filter(isRealUploadedDoc).map(normalizeDoc).filter(Boolean)
       : [],
+    ...contactVerificationFlags(
+      raw.contactVerificationStatus?.emailVerified,
+      raw.contactVerificationStatus?.mobileVerified
+    ),
   };
 
   if (!normalized.owner || isDummyOwner(normalized.owner)) {
@@ -877,6 +881,18 @@ export function normalizeApplicationFromApi(raw) {
   }
 
   return normalized;
+}
+
+/** Draft fields for the server's verification state; both spellings are read by the steps. */
+export function contactVerificationFlags(emailVerified, mobileVerified) {
+  return {
+    ...(typeof emailVerified === "boolean"
+      ? { officialEmailVerified: emailVerified, isEmailVerified: emailVerified }
+      : {}),
+    ...(typeof mobileVerified === "boolean"
+      ? { primaryMobileVerified: mobileVerified, isMobileVerified: mobileVerified }
+      : {}),
+  };
 }
 
 export async function getActiveApplication() {
@@ -1066,6 +1082,7 @@ export async function saveStep1(payload = {}) {
     const merged = {
       ...payload,
       ...resultData,
+      ...contactVerificationFlags(resultData.officialEmailVerified, resultData.primaryMobileVerified),
       publicationType,
       officialWebsite: officialWebsite ? String(officialWebsite).replace(/^https?:\/\//i, "").trim() : (payload.officialWebsite || ""),
       primaryMobileCountryCode,
@@ -1142,11 +1159,11 @@ function trimOrNull(value) {
   return text || null;
 }
 
-/** PUTs a step and throws an Error with the server's message (and `status`) if it is rejected. */
-async function sendStepRequest(url, headers, body, fallback) {
+/** Sends a step (PUT by default) and throws an Error with the server's message (and `status`) if it is rejected. */
+async function sendStepRequest(url, headers, body, fallback, method = "PUT") {
   let res;
   try {
-    res = await fetch(url, { method: "PUT", headers, body: JSON.stringify(body) });
+    res = await fetch(url, { method, headers, body: JSON.stringify(body) });
   } catch {
     throw new Error("Could not reach Pintree. Check your connection and try again.");
   }
@@ -1385,108 +1402,83 @@ export function isApplicationNotFoundError() {
   return false;
 }
 
-/**
- * Send OTP (POST /:id/otp/send)
- */
-export async function sendOtp(applicationId, contactType) {
+async function sessionHeaders() {
   const token = await getValidSessionToken();
-  const appId = applicationId || (typeof window !== "undefined" && localStorage.getItem("pintree_application_id"));
-
-  if (appId && isValidRealApplicationId(appId)) {
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch(`${USER_API_BASE}/accounts/news-media/${appId}/otp/send`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ contactType }),
-      });
-
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.status === "success") {
-        return json;
-      }
-    } catch (e) {
-      console.warn("[sendOtp error, using local fallback]:", e);
-    }
-  }
-
-  const cType = String(contactType).toUpperCase();
-  const devOtp = "123456";
   return {
-    status: "success",
-    message: "OTP sent successfully. Development code: " + devOtp,
-    data: {
-      applicationId: appId,
-      contactType: cType,
-      expiresInSeconds: 300,
-      resendCooldownSeconds: 30,
-    },
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 
 /**
- * Verify OTP (POST /:id/otp/verify)
+ * Save a changed email address or mobile number (POST /:id/draft).
+ * The server clears its verification, so the new value must be verified again.
+ */
+export async function updateApplicationContact(
+  applicationId,
+  { officialEmail, primaryMobileNumber, primaryMobileCountryCode }
+) {
+  const appId = requireSavedApplicationId(applicationId);
+  const step1 = officialEmail
+    ? { officialEmail: officialEmail.trim().toLowerCase() }
+    : {
+        primaryMobileNumber: String(primaryMobileNumber).replace(/\D/g, ""),
+        primaryMobileCountryCode: primaryMobileCountryCode || "+91",
+      };
+  await sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/draft`,
+    await sessionHeaders(),
+    { step1 },
+    "Could not save the change. Please try again.",
+    "POST"
+  );
+  const changes = {
+    ...step1,
+    ...contactVerificationFlags(
+      officialEmail ? false : undefined,
+      officialEmail ? undefined : false
+    ),
+  };
+  setCachedDraft({ ...getCachedDraft(), ...changes });
+  return changes;
+}
+
+/**
+ * Send OTP (POST /:id/otp/send). Throws when the server did not send a code.
+ */
+export async function sendOtp(applicationId, contactType) {
+  const appId = requireSavedApplicationId(applicationId);
+  return sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/otp/send`,
+    await sessionHeaders(),
+    { contactType: String(contactType).toUpperCase() },
+    "Could not send the verification code. Please try again.",
+    "POST"
+  );
+}
+
+/**
+ * Verify OTP (POST /:id/otp/verify). Only the server decides whether a contact is verified.
  */
 export async function verifyOtp(applicationId, contactType, otp) {
-  if (!otp || String(otp).trim().length < 6) {
+  const cleanOtp = String(otp || "").trim();
+  if (cleanOtp.length < 6) {
     throw new Error("Please enter a valid 6-digit numeric OTP.");
   }
-  const cleanOtp = String(otp).trim();
   const cType = String(contactType).toUpperCase();
-  const token = await getValidSessionToken();
-  const appId = applicationId || (typeof window !== "undefined" && localStorage.getItem("pintree_application_id"));
-
-  if (appId && isValidRealApplicationId(appId)) {
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch(`${USER_API_BASE}/accounts/news-media/${appId}/otp/verify`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ contactType: cType, otp: cleanOtp }),
-      });
-
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.status === "success") {
-        const updatedCache = {
-          ...(getCachedDraft() || {}),
-          ...(cType === "EMAIL"
-            ? { isEmailVerified: true, officialEmailVerified: true }
-            : { isMobileVerified: true, primaryMobileVerified: true }),
-        };
-        setCachedDraft(updatedCache);
-        return json;
-      }
-      if (json?.message) {
-        throw new Error(json.message);
-      }
-    } catch (e) {
-      if (e.message && !e.message.includes("fetch")) throw e;
-    }
-  }
-
-  // Local fallback acceptance for 123456
-  const updatedCache = {
-    ...(getCachedDraft() || {}),
-    ...(cType === "EMAIL"
-      ? { isEmailVerified: true, officialEmailVerified: true }
-      : { isMobileVerified: true, primaryMobileVerified: true }),
-  };
-  setCachedDraft(updatedCache);
-
-  return {
-    status: "success",
-    message: (cType === "EMAIL" ? "Email" : "Mobile number") + " verified successfully",
-    data: {
-      applicationId: appId,
-      contactType: cType,
-      isVerified: true,
-      verified: true,
-    },
-  };
+  const appId = requireSavedApplicationId(applicationId);
+  const json = await sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/otp/verify`,
+    await sessionHeaders(),
+    { contactType: cType, otp: cleanOtp },
+    "Could not verify the code. Please try again.",
+    "POST"
+  );
+  setCachedDraft({
+    ...getCachedDraft(),
+    ...contactVerificationFlags(cType === "EMAIL" ? true : undefined, cType === "MOBILE" ? true : undefined),
+  });
+  return json;
 }
 
 /**
@@ -1522,7 +1514,9 @@ export async function submitApplication(applicationId, explicitToken = null) {
       json?.error?.message ||
       json?.message ||
       "Failed to submit News & Media application.";
-    throw new Error(errorMsg);
+    const error = new Error(errorMsg);
+    error.status = res.status;
+    throw error;
   }
 
   throw new Error("A valid application ID is required to submit your application.");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { sendOtp, verifyOtp, getCachedDraft } from "@/utils/newsMediaOnboarding";
+import { sendOtp, verifyOtp, updateApplicationContact, getCachedDraft } from "@/utils/newsMediaOnboarding";
 
 export function IndiaFlagIcon({ className = "w-5 h-3.5" }) {
   return (
@@ -115,7 +115,9 @@ export function Step5ChangeEmailModal({
   isOpen,
   currentEmail = "",
   applicationId,
+  emailVerified = true,
   onClose,
+  onEmailSaved,
   onUpdateEmail,
 }) {
   const [modalState, setModalState] = useState(1);
@@ -211,7 +213,8 @@ export function Step5ChangeEmailModal({
       setEmailError("Please enter a valid email address.");
       return;
     }
-    if (currentEmail && emailToVerify.toLowerCase() === currentEmail.trim().toLowerCase()) {
+    const isSameEmail = emailToVerify.toLowerCase() === (currentEmail || "").trim().toLowerCase();
+    if (isSameEmail && emailVerified) {
       setEmailError("New email address must be different from current email.");
       return;
     }
@@ -220,6 +223,11 @@ export function Step5ChangeEmailModal({
     setIsSending(true);
 
     try {
+      // The code goes to the address saved on the application, so save the new one first.
+      if (!isSameEmail) {
+        const saved = await updateApplicationContact(effectiveAppId, { officialEmail: emailToVerify });
+        onEmailSaved?.(saved);
+      }
       const res = await sendOtp(effectiveAppId, "EMAIL");
       if (res?.code === 404 || res?.status === "error") {
         const msg =

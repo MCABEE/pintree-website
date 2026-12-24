@@ -58,10 +58,16 @@ export default function Step5AccountCredentials({
   }, [data?.officialEmail, data?.primaryMobileNumber]);
 
   const emailDisplay = currentEmail;
+  const emailVerified = Boolean(data?.officialEmailVerified);
+  const mobileVerified = Boolean(data?.primaryMobileVerified);
+
+  // An earlier attempt may have created the login already; then only submission is left.
+  const credentialsRegistered = Boolean(data?.credentialsRegistered);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
   const handleUpdateEmail = (updatedEmail) => {
     setCurrentEmail(updatedEmail);
-    if (onChange) onChange({ officialEmail: updatedEmail });
+    if (onChange) onChange({ officialEmail: updatedEmail, officialEmailVerified: true, isEmailVerified: true });
     setShowChangeEmailModal(false);
     setShowStep5Toast(true);
   };
@@ -121,11 +127,19 @@ export default function Step5AccountCredentials({
   };
 
   const handleFinish = async () => {
-    if (!hasMinLength) {
+    if (!emailVerified || !mobileVerified) {
+      setErrorMsg("Please verify your official email address and primary mobile number in Step 3 before submitting.");
+      return;
+    }
+    if (credentialsRegistered && needsSignIn && !password) {
+      setErrorMsg("Enter the password you created for this account.");
+      return;
+    }
+    if (!credentialsRegistered && !hasMinLength) {
       setErrorMsg("Password must be at least 8 characters long.");
       return;
     }
-    if (!passwordsMatch) {
+    if (!credentialsRegistered && !passwordsMatch) {
       setErrorMsg("Passwords do not match.");
       return;
     }
@@ -155,48 +169,57 @@ export default function Step5AccountCredentials({
         deviceType: "WEB",
       };
 
-      // 1. Register dedicated credentials. If an earlier attempt already registered
-      //    them (e.g. register worked but submit failed), sign in instead so the
-      //    application can still be submitted.
-      let authRes;
-      try {
-        authRes = await registerDedicatedCredentials({
-          applicationId: targetAppId,
-          email: emailDisplay,
-          password: password,
-          confirmPassword: confirmPassword,
-          device,
-        });
-      } catch (regErr) {
-        // Only the "already registered for this application" conflict means this
-        // application's own account exists. The other 409 ("an account with this
-        // email or mobile number already exists") is a different, existing account
-        // and must not be signed into here.
-        const alreadyRegisteredForApp =
-          regErr?.status === 409 &&
-          /registered for this application/i.test(regErr?.message || "");
-        if (!alreadyRegisteredForApp) {
-          if (regErr?.status === 409) {
+      const signIn = async () => {
+        try {
+          return await loginNewsMediaAccount({ email: emailDisplay, password, device });
+        } catch (loginErr) {
+          if (loginErr?.status === 401) {
+            throw new Error("That password is not correct. Enter the password you created for this account.");
+          }
+          throw loginErr;
+        }
+      };
+
+      // 1. Make sure the organisation's login exists and is signed in.
+      let authRes = null;
+      if (credentialsRegistered) {
+        if (needsSignIn) authRes = await signIn();
+      } else {
+        try {
+          authRes = await registerDedicatedCredentials({
+            applicationId: targetAppId,
+            email: emailDisplay,
+            password: password,
+            confirmPassword: confirmPassword,
+            device,
+          });
+          onChange?.({ credentialsRegistered: true });
+        } catch (regErr) {
+          if (regErr?.status !== 409) throw regErr;
+          // Only "already registered for this application" means this application's own
+          // login exists. The other 409 is a different account, never signed into here.
+          if (!/registered for this application/i.test(regErr?.message || "")) {
             throw new Error(
               "This official email or mobile number already belongs to another Pintree account. Use a different official email in Step 1 for the organisation account."
             );
           }
-          throw regErr;
-        }
-        try {
-          authRes = await loginNewsMediaAccount({ email: emailDisplay, password, device });
-        } catch (loginErr) {
-          if (loginErr?.status === 401) {
-            throw new Error(
-              "Credentials were already created for this application. Enter the same password you set earlier to finish submitting."
-            );
-          }
-          throw loginErr;
+          onChange?.({ credentialsRegistered: true });
+          setNeedsSignIn(true);
+          authRes = await signIn();
         }
       }
 
       // 2. Submit application to Trust & Safety Editorial Desk
-      const res = await submitApplication(targetAppId, authRes?.data?.accessToken);
+      let res;
+      try {
+        res = await submitApplication(targetAppId, authRes?.data?.accessToken);
+      } catch (submitErr) {
+        if (!authRes && (submitErr?.status === 401 || submitErr?.status === 403)) {
+          setNeedsSignIn(true);
+          throw new Error("Your session has expired. Enter the password you created for this account to finish submitting.");
+        }
+        throw submitErr;
+      }
       const draftData = getCachedDraft() || cached || {};
       const combinedResult = {
         ...draftData,
@@ -808,10 +831,12 @@ export default function Step5AccountCredentials({
                     Login Email Address
                   </h2>
                 </div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F4FBF7] border border-[#D5EFE2] text-xs font-medium text-[#1E824C]">
-                  <Icon name="check" className="text-[14px] text-[#1E824C]" />
-                  Verified for Login
-                </span>
+                {emailVerified && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F4FBF7] border border-[#D5EFE2] text-xs font-medium text-[#1E824C]">
+                    <Icon name="check" className="text-[14px] text-[#1E824C]" />
+                    Verified for Login
+                  </span>
+                )}
               </div>
 
               <p className="text-xs text-[#666666] mb-5 leading-relaxed">
@@ -826,7 +851,7 @@ export default function Step5AccountCredentials({
                   </div>
                   <div>
                     <div className="text-[11px] text-[#777777] font-medium">
-                      Verified Organisation Email
+                      Organisation Email
                     </div>
                     <div
                       className="text-sm font-semibold text-[#111111]"
@@ -838,10 +863,16 @@ export default function Step5AccountCredentials({
                 </div>
 
                 <div className="flex items-center gap-3 self-end sm:self-center">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-[#E8F8F0] text-[#1E824C]">
-                    <Icon name="check" className="text-[12px]" />
-                    Verified via OTP
-                  </span>
+                  {emailVerified ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-[#E8F8F0] text-[#1E824C]">
+                      <Icon name="check" className="text-[12px]" />
+                      Verified via OTP
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-red-50 text-red-700">
+                      Not verified
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => setShowChangeEmailModal(true)}
@@ -854,354 +885,377 @@ export default function Step5AccountCredentials({
             </section>
 
             {/* SECTION 02: Password Setup */}
-            <section className="border border-[#E5E5E5] rounded-xl bg-white p-6 sm:p-8 transition-shadow">
-              <div className="mb-5">
-                <div className="text-[11px] uppercase tracking-wider font-semibold text-[#777777] mb-1">
-                  Section 02
-                </div>
-                <h2
-                  className="text-lg font-medium text-[#202020]"
-                  style={{
-                    fontFamily:
-                      'Aeonik, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-                  }}
-                >
-                  Create Password
-                </h2>
-                <p className="text-xs text-[#666666] mt-0.5">
-                  Configure a resilient password for your newsroom dashboard access.
+            {credentialsRegistered ? (
+              <section className="border border-[#E5E5E5] rounded-xl bg-white p-6 sm:p-8">
+                <h2 className="text-lg font-medium text-[#202020]">Login already created</h2>
+                <p className="text-xs text-[#666666] mt-1 leading-relaxed">
+                  {needsSignIn
+                    ? "Enter the password you created earlier for this account to finish submitting."
+                    : "Your organisation's login is ready. Submit your application to send it for review."}
                 </p>
-              </div>
-
-              {/* Dual Column Password Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Column 1: Password Input */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label
-                      htmlFor="passwordInput"
-                      className="text-xs font-semibold text-[#202020]"
-                    >
-                      Create Password <span className="text-red-500">*</span>
-                    </label>
-                    {strengthLabel ? (
-                      <span
-                        id="strengthText"
-                        className={`text-[11px] font-medium ${
-                          strengthLabel === "Strong"
-                            ? "text-[#1E824C]"
-                            : strengthLabel === "Medium"
-                            ? "text-[#B76E00]"
-                            : "text-[#BA1A1A]"
-                        }`}
-                      >
-                        {strengthLabel}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="relative">
+                {needsSignIn && (
+                  <label className="block mt-4 max-w-sm text-xs font-medium text-[#202020]">
+                    Password
                     <input
-                      type={showPassword ? "text" : "password"}
-                      id="passwordInput"
+                      type="password"
+                      autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="w-full pl-3.5 pr-10 py-2.5 text-sm bg-white border border-[#E5E5E5] rounded-lg focus:outline-none focus:border-black transition-colors"
+                      className="mt-1.5 w-full h-11 px-3.5 text-sm rounded-lg border border-[#E5E5E5] focus:outline-none focus:border-[#1F4B5B]"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#777777] hover:text-[#202020] transition-colors p-1 cursor-pointer"
-                      title="Show / Hide Password"
-                      aria-label="Toggle password visibility"
-                    >
-                      {showPassword ? (
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
+                  </label>
+                )}
+              </section>
+            ) : (
+              <section className="border border-[#E5E5E5] rounded-xl bg-white p-6 sm:p-8 transition-shadow">
+                <div className="mb-5">
+                  <div className="text-[11px] uppercase tracking-wider font-semibold text-[#777777] mb-1">
+                    Section 02
+                  </div>
+                  <h2
+                    className="text-lg font-medium text-[#202020]"
+                    style={{
+                      fontFamily:
+                        'Aeonik, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+                    }}
+                  >
+                    Create Password
+                  </h2>
+                  <p className="text-xs text-[#666666] mt-0.5">
+                    Configure a resilient password for your newsroom dashboard access.
+                  </p>
+                </div>
+
+                {/* Dual Column Password Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Column 1: Password Input */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="passwordInput"
+                        className="text-xs font-semibold text-[#202020]"
+                      >
+                        Create Password <span className="text-red-500">*</span>
+                      </label>
+                      {strengthLabel ? (
+                        <span
+                          id="strengthText"
+                          className={`text-[11px] font-medium ${
+                            strengthLabel === "Strong"
+                              ? "text-[#1E824C]"
+                              : strengthLabel === "Medium"
+                              ? "text-[#B76E00]"
+                              : "text-[#BA1A1A]"
+                          }`}
                         >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.8"
-                            d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
-                          />
-                        </svg>
-                      ) : (
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.8"
-                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                          />
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.8"
-                            d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                          />
-                        </svg>
-                      )}
-                    </button>
+                          {strengthLabel}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        id="passwordInput"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        className="w-full pl-3.5 pr-10 py-2.5 text-sm bg-white border border-[#E5E5E5] rounded-lg focus:outline-none focus:border-black transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#777777] hover:text-[#202020] transition-colors p-1 cursor-pointer"
+                        title="Show / Hide Password"
+                        aria-label="Toggle password visibility"
+                      >
+                        {showPassword ? (
+                          <svg
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.8"
+                              d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
+                            />
+                          </svg>
+                        ) : (
+                          <svg
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.8"
+                              d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                            />
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.8"
+                              d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                            />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Password Strength Bar */}
+                    <div className="mt-2.5">
+                      <div className="w-full bg-[#EFEFEF] h-1.5 rounded-full overflow-hidden flex">
+                        <div
+                          className={`h-full w-1/3 transition-all duration-300 ${
+                            strengthBars >= 1 ? barColor : "bg-transparent"
+                          }`}
+                        ></div>
+                        <div
+                          className={`h-full w-1/3 ml-0.5 transition-all duration-300 ${
+                            strengthBars >= 2 ? barColor : "bg-transparent"
+                          }`}
+                        ></div>
+                        <div
+                          className={`h-full w-1/3 ml-0.5 transition-all duration-300 ${
+                            strengthBars >= 3 ? barColor : "bg-transparent"
+                          }`}
+                        ></div>
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Password Strength Bar */}
-                  <div className="mt-2.5">
-                    <div className="w-full bg-[#EFEFEF] h-1.5 rounded-full overflow-hidden flex">
-                      <div
-                        className={`h-full w-1/3 transition-all duration-300 ${
-                          strengthBars >= 1 ? barColor : "bg-transparent"
+                  {/* Column 2: Confirm Password Input */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="confirmPasswordInput"
+                        className="text-xs font-semibold text-[#202020]"
+                      >
+                        Confirm Password <span className="text-red-500">*</span>
+                      </label>
+                      <span
+                        id="matchStatusBadge"
+                        className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                          passwordsMatch ? "text-[#1E824C]" : "text-[#777777]"
                         }`}
-                      ></div>
-                      <div
-                        className={`h-full w-1/3 ml-0.5 transition-all duration-300 ${
-                          strengthBars >= 2 ? barColor : "bg-transparent"
+                      >
+                        {passwordsMatch && (
+                          <>
+                            <Icon name="check" className="text-[12px]" /> Passwords match
+                          </>
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        type={showConfirmPassword ? "text" : "password"}
+                        id="confirmPasswordInput"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter your password"
+                        className={`w-full pl-3.5 pr-10 py-2.5 text-sm bg-white rounded-lg focus:outline-none transition-colors border ${
+                          passwordsMatch
+                            ? "border-[#1E824C] focus:border-[#1E824C]"
+                            : "border-[#E5E5E5] focus:border-black"
                         }`}
-                      ></div>
-                      <div
-                        className={`h-full w-1/3 ml-0.5 transition-all duration-300 ${
-                          strengthBars >= 3 ? barColor : "bg-transparent"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowConfirmPassword(!showConfirmPassword)
+                        }
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#777777] hover:text-[#202020] transition-colors p-1 cursor-pointer"
+                        title="Show / Hide Password"
+                        aria-label="Toggle password visibility"
+                      >
+                        {showConfirmPassword ? (
+                          <svg
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.8"
+                              d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
+                            />
+                          </svg>
+                        ) : (
+                          <svg
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.8"
+                              d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                            />
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.8"
+                              d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                            />
+                          </svg>
+                        )}
+                      </button>
+                    </div>
+
+                    {passwordsMatch && (
+                      <p className="text-[11px] text-[#1E824C] mt-2 flex items-center gap-1.5">
+                        <Icon name="check" className="text-[12px]" />
+                        Credentials verified and match requirement criteria.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Password Requirements Checklist */}
+                <div className="mt-6 pt-5 border-t border-[#F0F0F0]">
+                  <div className="text-xs font-semibold text-[#525252] mb-3">
+                    Password Requirements
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                    <div
+                      className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
+                        hasMinLength ? "text-[#202020] font-medium" : "text-[#777777]"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                          hasMinLength
+                            ? "bg-[#E8F8F0] text-[#1E824C]"
+                            : "bg-[#F2F2F2] text-[#888888]"
                         }`}
-                      ></div>
+                      >
+                        {hasMinLength ? (
+                          <Icon name="check" className="text-[10px]" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
+                        )}
+                      </span>
+                      <span>Minimum 8 characters</span>
+                    </div>
+
+                    <div
+                      className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
+                        hasUppercase ? "text-[#202020] font-medium" : "text-[#777777]"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                          hasUppercase
+                            ? "bg-[#E8F8F0] text-[#1E824C]"
+                            : "bg-[#F2F2F2] text-[#888888]"
+                        }`}
+                      >
+                        {hasUppercase ? (
+                          <Icon name="check" className="text-[10px]" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
+                        )}
+                      </span>
+                      <span>One uppercase letter (A–Z)</span>
+                    </div>
+
+                    <div
+                      className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
+                        hasLowercase ? "text-[#202020] font-medium" : "text-[#777777]"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                          hasLowercase
+                            ? "bg-[#E8F8F0] text-[#1E824C]"
+                            : "bg-[#F2F2F2] text-[#888888]"
+                        }`}
+                      >
+                        {hasLowercase ? (
+                          <Icon name="check" className="text-[10px]" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
+                        )}
+                      </span>
+                      <span>One lowercase letter (a–z)</span>
+                    </div>
+
+                    <div
+                      className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
+                        hasNumber ? "text-[#202020] font-medium" : "text-[#777777]"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                          hasNumber
+                            ? "bg-[#E8F8F0] text-[#1E824C]"
+                            : "bg-[#F2F2F2] text-[#888888]"
+                        }`}
+                      >
+                        {hasNumber ? (
+                          <Icon name="check" className="text-[10px]" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
+                        )}
+                      </span>
+                      <span>One number (0–9)</span>
+                    </div>
+
+                    <div
+                      className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
+                        hasSpecial ? "text-[#202020] font-medium" : "text-[#777777]"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                          hasSpecial
+                            ? "bg-[#E8F8F0] text-[#1E824C]"
+                            : "bg-[#F2F2F2] text-[#888888]"
+                        }`}
+                      >
+                        {hasSpecial ? (
+                          <Icon name="check" className="text-[10px]" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
+                        )}
+                      </span>
+                      <span>One special character (@, #, $, !)</span>
+                    </div>
+
+                    <div
+                      className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
+                        password.length > 0 ? "text-[#202020] font-medium" : "text-[#777777]"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                          password.length > 0
+                            ? "bg-[#E8F8F0] text-[#1E824C]"
+                            : "bg-[#F2F2F2] text-[#888888]"
+                        }`}
+                      >
+                        {password.length > 0 ? (
+                          <Icon name="check" className="text-[10px]" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
+                        )}
+                      </span>
+                      <span>Passphrase encryption active</span>
                     </div>
                   </div>
                 </div>
-
-                {/* Column 2: Confirm Password Input */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label
-                      htmlFor="confirmPasswordInput"
-                      className="text-xs font-semibold text-[#202020]"
-                    >
-                      Confirm Password <span className="text-red-500">*</span>
-                    </label>
-                    <span
-                      id="matchStatusBadge"
-                      className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                        passwordsMatch ? "text-[#1E824C]" : "text-[#777777]"
-                      }`}
-                    >
-                      {passwordsMatch && (
-                        <>
-                          <Icon name="check" className="text-[12px]" /> Passwords match
-                        </>
-                      )}
-                    </span>
-                  </div>
-
-                  <div className="relative">
-                    <input
-                      type={showConfirmPassword ? "text" : "password"}
-                      id="confirmPasswordInput"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter your password"
-                      className={`w-full pl-3.5 pr-10 py-2.5 text-sm bg-white rounded-lg focus:outline-none transition-colors border ${
-                        passwordsMatch
-                          ? "border-[#1E824C] focus:border-[#1E824C]"
-                          : "border-[#E5E5E5] focus:border-black"
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setShowConfirmPassword(!showConfirmPassword)
-                      }
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#777777] hover:text-[#202020] transition-colors p-1 cursor-pointer"
-                      title="Show / Hide Password"
-                      aria-label="Toggle password visibility"
-                    >
-                      {showConfirmPassword ? (
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.8"
-                            d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
-                          />
-                        </svg>
-                      ) : (
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.8"
-                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                          />
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.8"
-                            d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                          />
-                        </svg>
-                      )}
-                    </button>
-                  </div>
-
-                  {passwordsMatch && (
-                    <p className="text-[11px] text-[#1E824C] mt-2 flex items-center gap-1.5">
-                      <Icon name="check" className="text-[12px]" />
-                      Credentials verified and match requirement criteria.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Password Requirements Checklist */}
-              <div className="mt-6 pt-5 border-t border-[#F0F0F0]">
-                <div className="text-xs font-semibold text-[#525252] mb-3">
-                  Password Requirements
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                  <div
-                    className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
-                      hasMinLength ? "text-[#202020] font-medium" : "text-[#777777]"
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                        hasMinLength
-                          ? "bg-[#E8F8F0] text-[#1E824C]"
-                          : "bg-[#F2F2F2] text-[#888888]"
-                      }`}
-                    >
-                      {hasMinLength ? (
-                        <Icon name="check" className="text-[10px]" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
-                      )}
-                    </span>
-                    <span>Minimum 8 characters</span>
-                  </div>
-
-                  <div
-                    className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
-                      hasUppercase ? "text-[#202020] font-medium" : "text-[#777777]"
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                        hasUppercase
-                          ? "bg-[#E8F8F0] text-[#1E824C]"
-                          : "bg-[#F2F2F2] text-[#888888]"
-                      }`}
-                    >
-                      {hasUppercase ? (
-                        <Icon name="check" className="text-[10px]" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
-                      )}
-                    </span>
-                    <span>One uppercase letter (A–Z)</span>
-                  </div>
-
-                  <div
-                    className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
-                      hasLowercase ? "text-[#202020] font-medium" : "text-[#777777]"
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                        hasLowercase
-                          ? "bg-[#E8F8F0] text-[#1E824C]"
-                          : "bg-[#F2F2F2] text-[#888888]"
-                      }`}
-                    >
-                      {hasLowercase ? (
-                        <Icon name="check" className="text-[10px]" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
-                      )}
-                    </span>
-                    <span>One lowercase letter (a–z)</span>
-                  </div>
-
-                  <div
-                    className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
-                      hasNumber ? "text-[#202020] font-medium" : "text-[#777777]"
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                        hasNumber
-                          ? "bg-[#E8F8F0] text-[#1E824C]"
-                          : "bg-[#F2F2F2] text-[#888888]"
-                      }`}
-                    >
-                      {hasNumber ? (
-                        <Icon name="check" className="text-[10px]" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
-                      )}
-                    </span>
-                    <span>One number (0–9)</span>
-                  </div>
-
-                  <div
-                    className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
-                      hasSpecial ? "text-[#202020] font-medium" : "text-[#777777]"
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                        hasSpecial
-                          ? "bg-[#E8F8F0] text-[#1E824C]"
-                          : "bg-[#F2F2F2] text-[#888888]"
-                      }`}
-                    >
-                      {hasSpecial ? (
-                        <Icon name="check" className="text-[10px]" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
-                      )}
-                    </span>
-                    <span>One special character (@, #, $, !)</span>
-                  </div>
-
-                  <div
-                    className={`flex items-center gap-2 text-xs transition-colors duration-200 ${
-                      password.length > 0 ? "text-[#202020] font-medium" : "text-[#777777]"
-                    }`}
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
-                        password.length > 0
-                          ? "bg-[#E8F8F0] text-[#1E824C]"
-                          : "bg-[#F2F2F2] text-[#888888]"
-                      }`}
-                    >
-                      {password.length > 0 ? (
-                        <Icon name="check" className="text-[10px]" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#AAAAAA]" />
-                      )}
-                    </span>
-                    <span>Passphrase encryption active</span>
-                  </div>
-                </div>
-              </div>
-            </section>
+              </section>
+            )}
 
             {/* SECTION 03: Security & Architecture Information Notice */}
             <section className="border border-[#E5E5E5] rounded-xl bg-[#FAFAFA] p-6 transition-shadow flex items-start gap-4">
@@ -1250,7 +1304,7 @@ export default function Step5AccountCredentials({
             isDraftSaved={isDraftSaved}
             isSubmitting={isSubmitting}
             nextDisabled={isSubmitting}
-            nextLabel="Complete account setup"
+            nextLabel={credentialsRegistered ? "Submit application" : "Complete account setup"}
             showBack={true}
           />
         </div>
@@ -1261,6 +1315,8 @@ export default function Step5AccountCredentials({
         isOpen={showChangeEmailModal}
         currentEmail={currentEmail}
         applicationId={data?.applicationId}
+        emailVerified={emailVerified}
+        onEmailSaved={(saved) => onChange?.(saved)}
         onClose={() => setShowChangeEmailModal(false)}
         onUpdateEmail={handleUpdateEmail}
       />
