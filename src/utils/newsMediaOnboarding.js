@@ -4,7 +4,7 @@
  */
 
 import { USER_API_BASE } from "@/config/api";
-import { getValidAccessToken } from "./auth";
+import { getValidAccessToken, isTokenExpired } from "./auth";
 
 // ============================================================================
 // ENUMS & CONSTANTS
@@ -1101,97 +1101,112 @@ export async function modifyStep1(applicationId, payload = {}) {
  * Save Step 02 Founder / Owner Information (PUT /:id/step-2)
  */
 export async function saveStep2(applicationId, payload = {}) {
+  const appId = requireSavedApplicationId(applicationId);
   const token = await getValidSessionToken();
-  const appId = applicationId || (typeof window !== "undefined" && localStorage.getItem("pintree_application_id"));
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  if (appId && isValidRealApplicationId(appId)) {
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+  // Send exactly what the applicant chose; the server rejects a missing role or
+  // an unconfirmed authorisation with a message we show on the step.
+  const body = {
+    ownerRole: payload.ownerRole || null,
+    otherRoleSpecification: trimOrNull(payload.otherRoleSpecification),
+    isAuthorisedConfirmed: payload.isAuthorisedConfirmed === true,
+  };
 
-      const res = await fetch(`${USER_API_BASE}/accounts/news-media/${appId}/step-2`, {
-        method: "PUT",
-        headers,
-        body: JSON.stringify({
-          ownerRole: payload.ownerRole || "FOUNDER",
-          otherRoleSpecification: payload.otherRoleSpecification || null,
-          isAuthorisedConfirmed: Boolean(payload.isAuthorisedConfirmed),
-        }),
-      });
+  const json = await sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/step-2`,
+    headers,
+    body,
+    "Failed to save founder / owner details."
+  );
 
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.status === "success") {
-        const merged = { ...getCachedDraft(), ...payload, applicationId: appId, currentStep: 2 };
-        setCachedDraft(merged);
-        return { status: "success", data: merged };
-      }
-    } catch (e) {
-      console.warn("[saveStep2 remote error]:", e);
-    }
-  }
-
-  const merged = { ...getCachedDraft(), ...payload, currentStep: 2 };
+  const merged = { ...getCachedDraft(), ...payload, applicationId: appId, currentStep: 2 };
   setCachedDraft(merged);
-  return { status: "success", data: merged };
+  return { status: "success", data: merged, response: json };
+}
+
+/** The application must exist on the server (Step 1 saved) before later steps can be saved. */
+function requireSavedApplicationId(applicationId) {
+  const appId =
+    applicationId || (typeof window !== "undefined" ? localStorage.getItem("pintree_application_id") : null);
+  if (!appId || !isValidRealApplicationId(appId)) {
+    throw new Error("Your application could not be found. Please save Step 1 again before continuing.");
+  }
+  return appId;
+}
+
+function trimOrNull(value) {
+  if (value === undefined || value === null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+/** PUTs a step and throws an Error with the server's message (and `status`) if it is rejected. */
+async function sendStepRequest(url, headers, body, fallback) {
+  let res;
+  try {
+    res = await fetch(url, { method: "PUT", headers, body: JSON.stringify(body) });
+  } catch {
+    throw new Error("Could not reach Pintree. Check your connection and try again.");
+  }
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.status !== "success") {
+    // Field messages are written for applicants; drop the technical field names.
+    throw authApiError(res, json, fallback, { showFieldNames: false });
+  }
+  return json;
 }
 
 /**
  * Save Step 03 Verification Details & Social Media (PUT /:id/step-3)
  */
 export async function saveStep3(applicationId, payload = {}) {
+  const appId = requireSavedApplicationId(applicationId);
   const token = await getValidSessionToken();
-  const appId = applicationId || (typeof window !== "undefined" && localStorage.getItem("pintree_application_id"));
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  if (appId && isValidRealApplicationId(appId)) {
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+  // Send exactly what the applicant entered. Required fields left empty are
+  // rejected by the server with a message we show on the step; never fill them
+  // with placeholder values that would reach the review desk.
+  const body = {
+    legalOrgType: payload.legalOrgType || null,
+    legalRegistrationNumber: trimOrNull(payload.legalRegistrationNumber) ?? "",
+    registrationAuthority: trimOrNull(payload.registrationAuthority) ?? "",
+    dateOfRegistration: normalizeRegistrationDate(payload.dateOfRegistration),
+    registeredOfficeCountryId: trimOrNull(payload.registeredOfficeCountryId) ?? "",
+    regulatoryReferenceId: trimOrNull(payload.regulatoryReferenceId),
+    industryGrievanceCouncil: payload.industryGrievanceCouncil || null,
+    otherGrievanceCouncilSpecification: trimOrNull(payload.otherGrievanceCouncilSpecification),
+    xProfileUrl: trimOrNull(payload.xProfileUrl || payload.twitter),
+    facebookPageUrl: trimOrNull(payload.facebookPageUrl || payload.facebook),
+    instagramProfileUrl: trimOrNull(payload.instagramProfileUrl || payload.instagram),
+    youtubeChannelUrl: trimOrNull(payload.youtubeChannelUrl || payload.youtube),
+  };
 
-      const body = {
-        legalOrgType: payload.legalOrgType || "PRIVATE_LIMITED",
-        legalRegistrationNumber: payload.legalRegistrationNumber || "PENDING",
-        registrationAuthority: payload.registrationAuthority || "Registrar of Companies",
-        dateOfRegistration: (() => {
-          const val = payload.dateOfRegistration;
-          if (!val || typeof val !== "string") return null;
-          const s = val.trim();
-          if (s.includes("-") && s.split("-")[0].length === 4) return s;
-          const parts = s.split("/");
-          if (parts.length === 3 && parts[2].length === 4) {
-            return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
-          }
-          return s || null;
-        })(),
-        registeredOfficeCountryId: payload.registeredOfficeCountryId || "cmv706cjo0002ld7czfntmiph",
-        regulatoryReferenceId: payload.regulatoryReferenceId || null,
-        industryGrievanceCouncil: payload.industryGrievanceCouncil || "MIB",
-        otherGrievanceCouncilSpecification: payload.otherGrievanceCouncilSpecification || null,
-        xProfileUrl: payload.xProfileUrl || payload.twitter || null,
-        facebookPageUrl: payload.facebookPageUrl || payload.facebook || null,
-        instagramProfileUrl: payload.instagramProfileUrl || payload.instagram || null,
-        youtubeChannelUrl: payload.youtubeChannelUrl || payload.youtube || null,
-      };
+  const json = await sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/step-3`,
+    headers,
+    body,
+    "Failed to save verification details."
+  );
 
-      const res = await fetch(`${USER_API_BASE}/accounts/news-media/${appId}/step-3`, {
-        method: "PUT",
-        headers,
-        body: JSON.stringify(body),
-      });
-
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.status === "success") {
-        const merged = { ...getCachedDraft(), ...payload, applicationId: appId, currentStep: 3 };
-        setCachedDraft(merged);
-        return { status: "success", data: merged };
-      }
-    } catch (e) {
-      console.warn("[saveStep3 remote error]:", e);
-    }
-  }
-
-  const merged = { ...getCachedDraft(), ...payload, currentStep: 3 };
+  const merged = { ...getCachedDraft(), ...payload, applicationId: appId, currentStep: 3 };
   setCachedDraft(merged);
-  return { status: "success", data: merged };
+  return { status: "success", data: merged, response: json };
+}
+
+/** Accepts YYYY-MM-DD or DD/MM/YYYY and returns YYYY-MM-DD (or the trimmed text / null). */
+function normalizeRegistrationDate(val) {
+  if (!val || typeof val !== "string") return null;
+  const s = val.trim();
+  if (s.includes("-") && s.split("-")[0].length === 4) return s;
+  const parts = s.split("/");
+  if (parts.length === 3 && parts[2].length === 4) {
+    return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+  }
+  return s || null;
 }
 
 /**
@@ -1534,7 +1549,65 @@ export async function registerDedicatedCredentials(payload) {
     ...(payload.device ? { device: payload.device } : {}),
   };
 
+  // The server checks this proves the caller owns the application. The onboarding token
+  // is bound to the application (and to the signed-in user, if any), so prefer it.
+  const headers = { "Content-Type": "application/json" };
+  const onboardingToken =
+    typeof window !== "undefined" ? localStorage.getItem("pintree_onboarding_token") : null;
+  const ownerToken =
+    onboardingToken && !isTokenExpired(onboardingToken, 30)
+      ? onboardingToken
+      : await getValidAccessToken();
+  if (ownerToken) headers["Authorization"] = `Bearer ${ownerToken}`;
+
   const res = await fetch(`${USER_API_BASE}/auth/news-media/register`, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.status === "error") {
+    throw authApiError(res, json, "Failed to register News & Media account credentials.");
+  }
+
+  storeNewsMediaSession(json?.data);
+  return json;
+}
+
+/** Builds an Error from an auth API failure; `status` carries the HTTP code (409 = already registered). */
+function authApiError(res, json, fallback, { showFieldNames = true } = {}) {
+  const details = Array.isArray(json?.error?.details) ? json.error.details : [];
+  const detailText = details
+    .map((d) => (showFieldNames && d?.field ? `${d.field}: ${d.message}` : d?.message))
+    .filter(Boolean)
+    .join("; ");
+  const error = new Error(detailText || json?.error?.message || json?.message || fallback);
+  error.status = res.status;
+  return error;
+}
+
+function storeNewsMediaSession(resultData) {
+  if (typeof window === "undefined" || !resultData?.accessToken) return;
+  localStorage.setItem("pintree_access_token", resultData.accessToken);
+  if (resultData.userId) {
+    localStorage.setItem("pintree_user_id", resultData.userId);
+  }
+  const maxAge = resultData.expiresIn || 86400;
+  document.cookie = `pintree_token=${resultData.accessToken}; path=/; max-age=${maxAge}; SameSite=Lax`;
+}
+
+/** POST /auth/news-media/login — dedicated News & Media login (email or mobile + password). */
+export async function loginNewsMediaAccount({ email, mobileNumber, password, device } = {}) {
+  const body = {
+    password,
+    ...(email ? { email: String(email).trim().toLowerCase() } : {}),
+    ...(mobileNumber ? { mobileNumber: String(mobileNumber).trim() } : {}),
+    ...(device ? { device } : {}),
+  };
+
+  const res = await fetch(`${USER_API_BASE}/auth/news-media/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -1543,28 +1616,9 @@ export async function registerDedicatedCredentials(payload) {
 
   const json = await res.json().catch(() => null);
   if (!res.ok || json?.status === "error") {
-    const details = Array.isArray(json?.error?.details) ? json.error.details : [];
-    const detailText = details
-      .map((d) => (d?.field ? `${d.field}: ${d.message}` : d?.message))
-      .filter(Boolean)
-      .join("; ");
-    const errorMsg =
-      detailText ||
-      json?.error?.message ||
-      json?.message ||
-      "Failed to register News & Media account credentials.";
-    throw new Error(errorMsg);
+    throw authApiError(res, json, "Failed to sign in to your News & Media account.");
   }
 
-  const resultData = json?.data || {};
-  if (typeof window !== "undefined" && resultData.accessToken) {
-    localStorage.setItem("pintree_access_token", resultData.accessToken);
-    if (resultData.userId) {
-      localStorage.setItem("pintree_user_id", resultData.userId);
-    }
-    const maxAge = resultData.expiresIn || 86400;
-    document.cookie = `pintree_token=${resultData.accessToken}; path=/; max-age=${maxAge}; SameSite=Lax`;
-  }
-
+  storeNewsMediaSession(json?.data);
   return json;
 }

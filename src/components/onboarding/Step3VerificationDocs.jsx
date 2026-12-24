@@ -5,6 +5,7 @@ import Icon from "./Icon";
 import Stepper from "./Stepper";
 import OnboardingBottomBar from "./OnboardingBottomBar";
 import CustomDropdown from "./CustomDropdown";
+import StepErrorBanner from "./StepErrorBanner";
 import {
   ChangeEmailModal,
   ChangeMobileModal,
@@ -94,6 +95,8 @@ export default function Step3VerificationDocs({
   onBack,
   onJumpToStep,
   onSaveDraft,
+  isSubmitting = false,
+  errorMessage = "",
 }) {
   const [isMounted, setIsMounted] = useState(false);
   const [isDraftSaved, setIsDraftSaved] = useState(false);
@@ -2872,6 +2875,8 @@ export default function Step3VerificationDocs({
                 </div>
               </aside>
 
+              <StepErrorBanner message={errorMessage} />
+
               {/* Form Footer */}
               <OnboardingBottomBar
                 currentStep={3}
@@ -2880,8 +2885,8 @@ export default function Step3VerificationDocs({
                 onSaveDraft={handleSaveDraftClick}
                 isSavingDraft={false}
                 isDraftSaved={isDraftSaved}
-                isSubmitting={isValidating}
-                nextDisabled={isValidating}
+                isSubmitting={isValidating || isSubmitting}
+                nextDisabled={isValidating || isSubmitting}
                 nextLabel="Continue"
                 showBack={true}
                 isSubmitType={true}

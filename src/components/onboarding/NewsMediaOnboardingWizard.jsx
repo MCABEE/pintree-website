@@ -115,10 +115,13 @@ export default function NewsMediaOnboardingWizard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [step1Error, setStep1Error] = useState("");
+  // Save errors for Steps 2 and 3 (server rejected the step or it could not be reached).
+  const [stepError, setStepError] = useState("");
 
   // Sync step changes with URL query string
   const goToStep = async (step) => {
     setStep1Error("");
+    setStepError("");
     setCurrentStep(step);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -192,25 +195,24 @@ export default function NewsMediaOnboardingWizard() {
     }
   };
 
-  // Step 2 -> Step 3
+  // Step 2 -> Step 3. Only move on once the server has saved the step.
   const handleNextFromStep2 = async (step2Payload) => {
+    if (isSubmitting) return;
+    setStepError("");
     setIsSubmitting(true);
+    const payload = {
+      owner: step2Payload?.owner || formData.owner,
+      ownerRole: step2Payload?.ownerRole || formData.ownerRole || "",
+      otherRoleSpecification:
+        step2Payload?.otherRoleSpecification ||
+        formData.otherRoleSpecification ||
+        "",
+      isAuthorisedConfirmed:
+        (step2Payload?.isAuthorisedConfirmed ?? formData.isAuthorisedConfirmed) === true,
+      isAccountConnected: Boolean(step2Payload?.owner || formData.owner),
+    };
     try {
-      const payload = {
-        owner: step2Payload?.owner || formData.owner,
-        ownerRole: step2Payload?.ownerRole || formData.ownerRole || "FOUNDER",
-        otherRoleSpecification:
-          step2Payload?.otherRoleSpecification ||
-          formData.otherRoleSpecification ||
-          "",
-        isAuthorisedConfirmed:
-          step2Payload?.isAuthorisedConfirmed ?? formData.isAuthorisedConfirmed ?? true,
-        isAccountConnected: Boolean(step2Payload?.owner || formData.owner),
-      };
-      const appId = formData.applicationId;
-      if (appId) {
-        await saveStep2(appId, payload);
-      }
+      await saveStep2(formData.applicationId, payload);
       const updated = {
         ...formData,
         ...payload,
@@ -220,8 +222,10 @@ export default function NewsMediaOnboardingWizard() {
       setCachedDraft(updated);
       goToStep(3);
     } catch (err) {
-      console.warn("Step 2 navigation:", err);
-      goToStep(3);
+      console.warn("Step 2 save error:", err?.message || err);
+      // Keep what the applicant entered, but stay on Step 2 and show why.
+      handleUpdate(payload);
+      setStepError(err?.message || "Failed to save founder / owner details. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -229,6 +233,8 @@ export default function NewsMediaOnboardingWizard() {
 
   // Step 3 -> Step 4
   const handleNextFromStep3 = async (step3Payload) => {
+    if (isSubmitting) return;
+    setStepError("");
     setIsSubmitting(true);
     try {
       const mergedFromPayload = {
@@ -279,10 +285,7 @@ export default function NewsMediaOnboardingWizard() {
         ...(mergedFromPayload.documents ? { documents: mergedFromPayload.documents } : {}),
       };
 
-      const appId = formData.applicationId;
-      if (appId) {
-        await saveStep3(appId, step3DataToSave);
-      }
+      await saveStep3(formData.applicationId, step3DataToSave);
 
       const fullMerged = {
         ...formData,
@@ -295,15 +298,10 @@ export default function NewsMediaOnboardingWizard() {
       setCachedDraft(fullMerged);
       goToStep(4);
     } catch (err) {
-      console.warn("Step 3 navigation:", err);
-      const fullMerged = {
-        ...formData,
-        ...(step3Payload || {}),
-        currentStep: 4,
-      };
-      handleUpdate(fullMerged);
-      setCachedDraft(fullMerged);
-      goToStep(4);
+      console.warn("Step 3 save error:", err?.message || err);
+      // Keep what the applicant entered, but stay on Step 3 and show why.
+      handleUpdate({ ...(step3Payload || {}) });
+      setStepError(err?.message || "Failed to save verification details. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -342,6 +340,7 @@ export default function NewsMediaOnboardingWizard() {
           onSaveDraft={handleSaveDraft}
           isSavingDraft={isSavingDraft}
           isSubmitting={isSubmitting}
+          errorMessage={stepError}
         />
       )}
 
@@ -355,6 +354,7 @@ export default function NewsMediaOnboardingWizard() {
           onSaveDraft={handleSaveDraft}
           isSavingDraft={isSavingDraft}
           isSubmitting={isSubmitting}
+          errorMessage={stepError}
         />
       )}
 

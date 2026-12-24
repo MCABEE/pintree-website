@@ -11,6 +11,7 @@ import {
 } from "./ContactModals";
 import {
   registerDedicatedCredentials,
+  loginNewsMediaAccount,
   submitApplication,
   PUBLICATION_TYPE_LABELS,
   getCachedDraft,
@@ -145,24 +146,57 @@ export default function Step5AccountCredentials({
         storedAppId ||
         "";
 
-      // 1. Register dedicated credentials
-      const regRes = await registerDedicatedCredentials({
-        applicationId: targetAppId,
-        email: emailDisplay,
-        password: password,
-        confirmPassword: confirmPassword,
-        device: {
-          deviceId: "dev-web-01",
-          deviceName:
-            typeof navigator !== "undefined"
-              ? navigator.userAgent.slice(0, 50)
-              : "Web",
-          deviceType: "WEB",
-        },
-      });
+      const device = {
+        deviceId: "dev-web-01",
+        deviceName:
+          typeof navigator !== "undefined"
+            ? navigator.userAgent.slice(0, 50)
+            : "Web",
+        deviceType: "WEB",
+      };
+
+      // 1. Register dedicated credentials. If an earlier attempt already registered
+      //    them (e.g. register worked but submit failed), sign in instead so the
+      //    application can still be submitted.
+      let authRes;
+      try {
+        authRes = await registerDedicatedCredentials({
+          applicationId: targetAppId,
+          email: emailDisplay,
+          password: password,
+          confirmPassword: confirmPassword,
+          device,
+        });
+      } catch (regErr) {
+        // Only the "already registered for this application" conflict means this
+        // application's own account exists. The other 409 ("an account with this
+        // email or mobile number already exists") is a different, existing account
+        // and must not be signed into here.
+        const alreadyRegisteredForApp =
+          regErr?.status === 409 &&
+          /registered for this application/i.test(regErr?.message || "");
+        if (!alreadyRegisteredForApp) {
+          if (regErr?.status === 409) {
+            throw new Error(
+              "This official email or mobile number already belongs to another Pintree account. Use a different official email in Step 1 for the organisation account."
+            );
+          }
+          throw regErr;
+        }
+        try {
+          authRes = await loginNewsMediaAccount({ email: emailDisplay, password, device });
+        } catch (loginErr) {
+          if (loginErr?.status === 401) {
+            throw new Error(
+              "Credentials were already created for this application. Enter the same password you set earlier to finish submitting."
+            );
+          }
+          throw loginErr;
+        }
+      }
 
       // 2. Submit application to Trust & Safety Editorial Desk
-      const res = await submitApplication(targetAppId, regRes?.data?.accessToken);
+      const res = await submitApplication(targetAppId, authRes?.data?.accessToken);
       const draftData = getCachedDraft() || cached || {};
       const combinedResult = {
         ...draftData,
