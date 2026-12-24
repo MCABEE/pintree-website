@@ -5,6 +5,7 @@ import Icon from "./Icon";
 import Stepper from "./Stepper";
 import OnboardingBottomBar from "./OnboardingBottomBar";
 import CustomDropdown from "./CustomDropdown";
+import StepErrorBanner from "./StepErrorBanner";
 import {
   ChangeEmailModal,
   ChangeMobileModal,
@@ -13,6 +14,7 @@ import {
 import {
   sendOtp,
   verifyOtp,
+  updateApplicationContact,
   ensureRealApplicationId,
   isValidRealApplicationId,
   uploadDocument,
@@ -94,6 +96,8 @@ export default function Step3VerificationDocs({
   onBack,
   onJumpToStep,
   onSaveDraft,
+  isSubmitting = false,
+  errorMessage = "",
 }) {
   const [isMounted, setIsMounted] = useState(false);
   const [isDraftSaved, setIsDraftSaved] = useState(false);
@@ -337,7 +341,7 @@ export default function Step3VerificationDocs({
 
   // Section 05: Contact Information Verification (Dual OTP)
   // Email states
-  const isEmailInitVerified = Boolean(data?.officialEmailVerified || data?.isEmailVerified);
+  const isEmailInitVerified = Boolean(data?.officialEmailVerified);
   const [emailVerified, setEmailVerified] = useState(isEmailInitVerified);
   const [emailOtpState, setEmailOtpState] = useState(
     isEmailInitVerified ? "verified" : "initial"
@@ -351,7 +355,7 @@ export default function Step3VerificationDocs({
   const [officialEmail, setOfficialEmail] = useState(getInitialEmail);
 
   // Mobile states
-  const isMobileInitVerified = Boolean(data?.primaryMobileVerified || data?.isMobileVerified);
+  const isMobileInitVerified = Boolean(data?.primaryMobileVerified);
   const [mobileVerified, setMobileVerified] = useState(isMobileInitVerified);
   const [mobileOtpState, setMobileOtpState] = useState(
     isMobileInitVerified ? "verified" : "initial"
@@ -363,6 +367,20 @@ export default function Step3VerificationDocs({
   const [isSendingMobileOtp, setIsSendingMobileOtp] = useState(false);
   const [isVerifyingMobile, setIsVerifyingMobile] = useState(false);
   const [primaryMobile, setPrimaryMobile] = useState(getInitialMobile);
+  const [contactError, setContactError] = useState("");
+
+  // Follow the server's verification state once it has loaded or changed.
+  useEffect(() => {
+    setEmailVerified(isEmailInitVerified);
+    setEmailOtpState((s) => (isEmailInitVerified ? "verified" : s === "verified" ? "initial" : s));
+  }, [isEmailInitVerified]);
+  useEffect(() => {
+    setMobileVerified(isMobileInitVerified);
+    setMobileOtpState((s) => (isMobileInitVerified ? "verified" : s === "verified" ? "initial" : s));
+  }, [isMobileInitVerified]);
+  useEffect(() => {
+    if (emailVerified && mobileVerified) setContactError("");
+  }, [emailVerified, mobileVerified]);
 
   const displayOrgName = (
     data?.registeredOrgName ||
@@ -422,7 +440,14 @@ export default function Step3VerificationDocs({
     subtitle: "",
   });
 
-  const handleUpdateEmailFromModal = (newEmailValue) => {
+  const handleUpdateEmailFromModal = async (newEmailValue) => {
+    let saved;
+    try {
+      saved = await updateApplicationContact(getResolvedAppId(), { officialEmail: newEmailValue });
+    } catch (err) {
+      alert(err.message);
+      return;
+    }
     setOfficialEmail(newEmailValue);
     setEmailVerified(false);
     setEmailOtpState("initial");
@@ -431,12 +456,22 @@ export default function Step3VerificationDocs({
     setToastInfo({
       show: true,
       title: "Email Address Updated Successfully",
-      subtitle: "Your login email address has been updated.",
+      subtitle: "Please verify the new email address with an OTP.",
     });
-    if (onChange) onChange({ officialEmail: newEmailValue });
+    if (onChange) onChange(saved);
   };
 
-  const handleUpdateMobileFromModal = (newMobileValue) => {
+  const handleUpdateMobileFromModal = async (newMobileValue) => {
+    let saved;
+    try {
+      saved = await updateApplicationContact(getResolvedAppId(), {
+        primaryMobileNumber: newMobileValue,
+        primaryMobileCountryCode: data?.primaryMobileCountryCode,
+      });
+    } catch (err) {
+      alert(err.message);
+      return;
+    }
     setPrimaryMobile(newMobileValue);
     setMobileVerified(false);
     setMobileOtpState("initial");
@@ -445,9 +480,9 @@ export default function Step3VerificationDocs({
     setToastInfo({
       show: true,
       title: "Mobile Number Updated Successfully",
-      subtitle: "Your primary mobile number has been updated.",
+      subtitle: "Please verify the new mobile number with an OTP.",
     });
-    if (onChange) onChange({ primaryMobileNumber: newMobileValue });
+    if (onChange) onChange(saved);
   };
 
   const emailInputsRef = useRef([]);
@@ -857,7 +892,9 @@ export default function Step3VerificationDocs({
       primaryMobile: displayPrimaryMobile,
       primaryMobileNumber: displayPrimaryMobile,
       isEmailVerified: emailVerified,
+      officialEmailVerified: emailVerified,
       isMobileVerified: mobileVerified,
+      primaryMobileVerified: mobileVerified,
       documents: [
         ...(regDoc ? [normalizeDoc(regDoc)] : []),
         ...(mediaAuthDoc ? [normalizeDoc(mediaAuthDoc)] : []),
@@ -919,15 +956,7 @@ export default function Step3VerificationDocs({
         emailInputsRef.current[0]?.focus();
       }, 50);
     } catch (err) {
-      console.warn("Email OTP dispatch notice:", err?.message);
-      setEmailOtpState("otp");
-      setEmailResendTimer(30);
-      setEmailExpiryTimer(299);
-      setEmailOtpError("");
-      setEmailOtpDigits(["", "", "", "", "", ""]);
-      setTimeout(() => {
-        emailInputsRef.current[0]?.focus();
-      }, 50);
+      setEmailOtpError(err?.message || "Could not send the verification code. Please try again.");
     } finally {
       setIsSendingEmailOtp(false);
     }
@@ -955,10 +984,7 @@ export default function Step3VerificationDocs({
         emailInputsRef.current[0]?.focus();
       }, 50);
     } catch (err) {
-      console.warn("Email OTP resend notice:", err?.message);
-      setEmailResendTimer(30);
-      setEmailExpiryTimer(299);
-      setEmailOtpError("");
+      setEmailOtpError(err?.message || "Could not send the verification code. Please try again.");
     } finally {
       setIsSendingEmailOtp(false);
     }
@@ -1032,15 +1058,7 @@ export default function Step3VerificationDocs({
         mobileInputsRef.current[0]?.focus();
       }, 50);
     } catch (err) {
-      console.warn("Mobile OTP dispatch notice:", err?.message);
-      setMobileOtpState("otp");
-      setMobileResendTimer(30);
-      setMobileExpiryTimer(299);
-      setMobileOtpError("");
-      setMobileOtpDigits(["", "", "", "", "", ""]);
-      setTimeout(() => {
-        mobileInputsRef.current[0]?.focus();
-      }, 50);
+      setMobileOtpError(err?.message || "Could not send the verification code. Please try again.");
     } finally {
       setIsSendingMobileOtp(false);
     }
@@ -1068,10 +1086,7 @@ export default function Step3VerificationDocs({
         mobileInputsRef.current[0]?.focus();
       }, 50);
     } catch (err) {
-      console.warn("Mobile OTP resend notice:", err?.message);
-      setMobileResendTimer(30);
-      setMobileExpiryTimer(299);
-      setMobileOtpError("");
+      setMobileOtpError(err?.message || "Could not send the verification code. Please try again.");
     } finally {
       setIsSendingMobileOtp(false);
     }
@@ -1279,6 +1294,14 @@ export default function Step3VerificationDocs({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!isBothContactVerified) {
+      const pendingContacts = [
+        !emailVerified && "official email address",
+        !mobileVerified && "primary mobile number",
+      ].filter(Boolean);
+      setContactError(`Please verify your ${pendingContacts.join(" and ")} with an OTP before continuing.`);
+      return;
+    }
     setIsValidating(true);
 
     const payload = syncToParent();
@@ -2872,6 +2895,8 @@ export default function Step3VerificationDocs({
                 </div>
               </aside>
 
+              <StepErrorBanner message={contactError || errorMessage} />
+
               {/* Form Footer */}
               <OnboardingBottomBar
                 currentStep={3}
@@ -2880,8 +2905,8 @@ export default function Step3VerificationDocs({
                 onSaveDraft={handleSaveDraftClick}
                 isSavingDraft={false}
                 isDraftSaved={isDraftSaved}
-                isSubmitting={isValidating}
-                nextDisabled={isValidating}
+                isSubmitting={isValidating || isSubmitting}
+                nextDisabled={isValidating || isSubmitting}
                 nextLabel="Continue"
                 showBack={true}
                 isSubmitType={true}

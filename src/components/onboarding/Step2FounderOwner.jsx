@@ -6,6 +6,7 @@ import Stepper from "./Stepper";
 import OnboardingBottomBar from "./OnboardingBottomBar";
 import Icon from "./Icon";
 import CustomDropdown from "./CustomDropdown";
+import StepErrorBanner from "./StepErrorBanner";
 import {
   PUBLICATION_TYPE_LABELS,
   setCachedDraft,
@@ -34,6 +35,8 @@ export default function Step2FounderOwner({
   onBack,
   onSaveDraft,
   onModifyStep1,
+  isSubmitting = false,
+  errorMessage = "",
 }) {
   const router = useRouter();
   const [isDraftSaved, setIsDraftSaved] = useState(false);
@@ -86,8 +89,11 @@ export default function Step2FounderOwner({
   );
 
   // Sync session from live /users/profile + localStorage directly
+  const credentialsRegistered = Boolean(data?.credentialsRegistered);
   const syncUserSession = useCallback(async () => {
     if (typeof window === "undefined") return;
+    // The session now belongs to the organisation's own login, not the founder.
+    if (credentialsRegistered) return;
 
     // Purge obsolete legacy mock values from localStorage if present
     const rawStoredName = localStorage.getItem("pintree_user_full_name") || "";
@@ -226,7 +232,7 @@ export default function Step2FounderOwner({
         setCachedDraft({ owner: null, isAccountConnected: false });
       }
     }
-  }, [connectedOwner]);
+  }, [connectedOwner, credentialsRegistered]);
 
   useEffect(() => {
     syncUserSession();
@@ -690,6 +696,8 @@ export default function Step2FounderOwner({
               </div>
             </section>
 
+            <StepErrorBanner message={errorMessage} />
+
             {/* Navigation Footer */}
             <OnboardingBottomBar
               currentStep={2}
@@ -698,8 +706,8 @@ export default function Step2FounderOwner({
               onSaveDraft={handleSaveDraftClick}
               isSavingDraft={false}
               isDraftSaved={isDraftSaved}
-              isSubmitting={isValidating}
-              nextDisabled={!isAccountConnected || !isAuthConfirmed || isValidating}
+              isSubmitting={isValidating || isSubmitting}
+              nextDisabled={!isAccountConnected || !isAuthConfirmed || isValidating || isSubmitting}
               nextLabel="Continue"
               showBack={true}
               isSubmitType={true}

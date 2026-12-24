@@ -4,7 +4,7 @@
  */
 
 import { USER_API_BASE } from "@/config/api";
-import { getValidAccessToken } from "./auth";
+import { getValidAccessToken, isTokenExpired } from "./auth";
 
 // ============================================================================
 // ENUMS & CONSTANTS
@@ -867,6 +867,10 @@ export function normalizeApplicationFromApi(raw) {
     documents: Array.isArray(raw.documents)
       ? raw.documents.filter(isRealUploadedDoc).map(normalizeDoc).filter(Boolean)
       : [],
+    ...contactVerificationFlags(
+      raw.contactVerificationStatus?.emailVerified,
+      raw.contactVerificationStatus?.mobileVerified
+    ),
   };
 
   if (!normalized.owner || isDummyOwner(normalized.owner)) {
@@ -877,6 +881,18 @@ export function normalizeApplicationFromApi(raw) {
   }
 
   return normalized;
+}
+
+/** Draft fields for the server's verification state; both spellings are read by the steps. */
+export function contactVerificationFlags(emailVerified, mobileVerified) {
+  return {
+    ...(typeof emailVerified === "boolean"
+      ? { officialEmailVerified: emailVerified, isEmailVerified: emailVerified }
+      : {}),
+    ...(typeof mobileVerified === "boolean"
+      ? { primaryMobileVerified: mobileVerified, isMobileVerified: mobileVerified }
+      : {}),
+  };
 }
 
 export async function getActiveApplication() {
@@ -1066,6 +1082,7 @@ export async function saveStep1(payload = {}) {
     const merged = {
       ...payload,
       ...resultData,
+      ...contactVerificationFlags(resultData.officialEmailVerified, resultData.primaryMobileVerified),
       publicationType,
       officialWebsite: officialWebsite ? String(officialWebsite).replace(/^https?:\/\//i, "").trim() : (payload.officialWebsite || ""),
       primaryMobileCountryCode,
@@ -1101,97 +1118,112 @@ export async function modifyStep1(applicationId, payload = {}) {
  * Save Step 02 Founder / Owner Information (PUT /:id/step-2)
  */
 export async function saveStep2(applicationId, payload = {}) {
+  const appId = requireSavedApplicationId(applicationId);
   const token = await getValidSessionToken();
-  const appId = applicationId || (typeof window !== "undefined" && localStorage.getItem("pintree_application_id"));
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  if (appId && isValidRealApplicationId(appId)) {
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+  // Send exactly what the applicant chose; the server rejects a missing role or
+  // an unconfirmed authorisation with a message we show on the step.
+  const body = {
+    ownerRole: payload.ownerRole || null,
+    otherRoleSpecification: trimOrNull(payload.otherRoleSpecification),
+    isAuthorisedConfirmed: payload.isAuthorisedConfirmed === true,
+  };
 
-      const res = await fetch(`${USER_API_BASE}/accounts/news-media/${appId}/step-2`, {
-        method: "PUT",
-        headers,
-        body: JSON.stringify({
-          ownerRole: payload.ownerRole || "FOUNDER",
-          otherRoleSpecification: payload.otherRoleSpecification || null,
-          isAuthorisedConfirmed: Boolean(payload.isAuthorisedConfirmed),
-        }),
-      });
+  const json = await sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/step-2`,
+    headers,
+    body,
+    "Failed to save founder / owner details."
+  );
 
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.status === "success") {
-        const merged = { ...getCachedDraft(), ...payload, applicationId: appId, currentStep: 2 };
-        setCachedDraft(merged);
-        return { status: "success", data: merged };
-      }
-    } catch (e) {
-      console.warn("[saveStep2 remote error]:", e);
-    }
-  }
-
-  const merged = { ...getCachedDraft(), ...payload, currentStep: 2 };
+  const merged = { ...getCachedDraft(), ...payload, applicationId: appId, currentStep: 2 };
   setCachedDraft(merged);
-  return { status: "success", data: merged };
+  return { status: "success", data: merged, response: json };
+}
+
+/** The application must exist on the server (Step 1 saved) before later steps can be saved. */
+function requireSavedApplicationId(applicationId) {
+  const appId =
+    applicationId || (typeof window !== "undefined" ? localStorage.getItem("pintree_application_id") : null);
+  if (!appId || !isValidRealApplicationId(appId)) {
+    throw new Error("Your application could not be found. Please save Step 1 again before continuing.");
+  }
+  return appId;
+}
+
+function trimOrNull(value) {
+  if (value === undefined || value === null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+/** Sends a step (PUT by default) and throws an Error with the server's message (and `status`) if it is rejected. */
+async function sendStepRequest(url, headers, body, fallback, method = "PUT") {
+  let res;
+  try {
+    res = await fetch(url, { method, headers, body: JSON.stringify(body) });
+  } catch {
+    throw new Error("Could not reach Pintree. Check your connection and try again.");
+  }
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.status !== "success") {
+    // Field messages are written for applicants; drop the technical field names.
+    throw authApiError(res, json, fallback, { showFieldNames: false });
+  }
+  return json;
 }
 
 /**
  * Save Step 03 Verification Details & Social Media (PUT /:id/step-3)
  */
 export async function saveStep3(applicationId, payload = {}) {
+  const appId = requireSavedApplicationId(applicationId);
   const token = await getValidSessionToken();
-  const appId = applicationId || (typeof window !== "undefined" && localStorage.getItem("pintree_application_id"));
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  if (appId && isValidRealApplicationId(appId)) {
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+  // Send exactly what the applicant entered. Required fields left empty are
+  // rejected by the server with a message we show on the step; never fill them
+  // with placeholder values that would reach the review desk.
+  const body = {
+    legalOrgType: payload.legalOrgType || null,
+    legalRegistrationNumber: trimOrNull(payload.legalRegistrationNumber) ?? "",
+    registrationAuthority: trimOrNull(payload.registrationAuthority) ?? "",
+    dateOfRegistration: normalizeRegistrationDate(payload.dateOfRegistration),
+    registeredOfficeCountryId: trimOrNull(payload.registeredOfficeCountryId) ?? "",
+    regulatoryReferenceId: trimOrNull(payload.regulatoryReferenceId),
+    industryGrievanceCouncil: payload.industryGrievanceCouncil || null,
+    otherGrievanceCouncilSpecification: trimOrNull(payload.otherGrievanceCouncilSpecification),
+    xProfileUrl: trimOrNull(payload.xProfileUrl || payload.twitter),
+    facebookPageUrl: trimOrNull(payload.facebookPageUrl || payload.facebook),
+    instagramProfileUrl: trimOrNull(payload.instagramProfileUrl || payload.instagram),
+    youtubeChannelUrl: trimOrNull(payload.youtubeChannelUrl || payload.youtube),
+  };
 
-      const body = {
-        legalOrgType: payload.legalOrgType || "PRIVATE_LIMITED",
-        legalRegistrationNumber: payload.legalRegistrationNumber || "PENDING",
-        registrationAuthority: payload.registrationAuthority || "Registrar of Companies",
-        dateOfRegistration: (() => {
-          const val = payload.dateOfRegistration;
-          if (!val || typeof val !== "string") return null;
-          const s = val.trim();
-          if (s.includes("-") && s.split("-")[0].length === 4) return s;
-          const parts = s.split("/");
-          if (parts.length === 3 && parts[2].length === 4) {
-            return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
-          }
-          return s || null;
-        })(),
-        registeredOfficeCountryId: payload.registeredOfficeCountryId || "cmv706cjo0002ld7czfntmiph",
-        regulatoryReferenceId: payload.regulatoryReferenceId || null,
-        industryGrievanceCouncil: payload.industryGrievanceCouncil || "MIB",
-        otherGrievanceCouncilSpecification: payload.otherGrievanceCouncilSpecification || null,
-        xProfileUrl: payload.xProfileUrl || payload.twitter || null,
-        facebookPageUrl: payload.facebookPageUrl || payload.facebook || null,
-        instagramProfileUrl: payload.instagramProfileUrl || payload.instagram || null,
-        youtubeChannelUrl: payload.youtubeChannelUrl || payload.youtube || null,
-      };
+  const json = await sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/step-3`,
+    headers,
+    body,
+    "Failed to save verification details."
+  );
 
-      const res = await fetch(`${USER_API_BASE}/accounts/news-media/${appId}/step-3`, {
-        method: "PUT",
-        headers,
-        body: JSON.stringify(body),
-      });
-
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.status === "success") {
-        const merged = { ...getCachedDraft(), ...payload, applicationId: appId, currentStep: 3 };
-        setCachedDraft(merged);
-        return { status: "success", data: merged };
-      }
-    } catch (e) {
-      console.warn("[saveStep3 remote error]:", e);
-    }
-  }
-
-  const merged = { ...getCachedDraft(), ...payload, currentStep: 3 };
+  const merged = { ...getCachedDraft(), ...payload, applicationId: appId, currentStep: 3 };
   setCachedDraft(merged);
-  return { status: "success", data: merged };
+  return { status: "success", data: merged, response: json };
+}
+
+/** Accepts YYYY-MM-DD or DD/MM/YYYY and returns YYYY-MM-DD (or the trimmed text / null). */
+function normalizeRegistrationDate(val) {
+  if (!val || typeof val !== "string") return null;
+  const s = val.trim();
+  if (s.includes("-") && s.split("-")[0].length === 4) return s;
+  const parts = s.split("/");
+  if (parts.length === 3 && parts[2].length === 4) {
+    return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+  }
+  return s || null;
 }
 
 /**
@@ -1370,108 +1402,83 @@ export function isApplicationNotFoundError() {
   return false;
 }
 
-/**
- * Send OTP (POST /:id/otp/send)
- */
-export async function sendOtp(applicationId, contactType) {
+async function sessionHeaders() {
   const token = await getValidSessionToken();
-  const appId = applicationId || (typeof window !== "undefined" && localStorage.getItem("pintree_application_id"));
-
-  if (appId && isValidRealApplicationId(appId)) {
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch(`${USER_API_BASE}/accounts/news-media/${appId}/otp/send`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ contactType }),
-      });
-
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.status === "success") {
-        return json;
-      }
-    } catch (e) {
-      console.warn("[sendOtp error, using local fallback]:", e);
-    }
-  }
-
-  const cType = String(contactType).toUpperCase();
-  const devOtp = "123456";
   return {
-    status: "success",
-    message: "OTP sent successfully. Development code: " + devOtp,
-    data: {
-      applicationId: appId,
-      contactType: cType,
-      expiresInSeconds: 300,
-      resendCooldownSeconds: 30,
-    },
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 
 /**
- * Verify OTP (POST /:id/otp/verify)
+ * Save a changed email address or mobile number (POST /:id/draft).
+ * The server clears its verification, so the new value must be verified again.
+ */
+export async function updateApplicationContact(
+  applicationId,
+  { officialEmail, primaryMobileNumber, primaryMobileCountryCode }
+) {
+  const appId = requireSavedApplicationId(applicationId);
+  const step1 = officialEmail
+    ? { officialEmail: officialEmail.trim().toLowerCase() }
+    : {
+        primaryMobileNumber: String(primaryMobileNumber).replace(/\D/g, ""),
+        primaryMobileCountryCode: primaryMobileCountryCode || "+91",
+      };
+  await sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/draft`,
+    await sessionHeaders(),
+    { step1 },
+    "Could not save the change. Please try again.",
+    "POST"
+  );
+  const changes = {
+    ...step1,
+    ...contactVerificationFlags(
+      officialEmail ? false : undefined,
+      officialEmail ? undefined : false
+    ),
+  };
+  setCachedDraft({ ...getCachedDraft(), ...changes });
+  return changes;
+}
+
+/**
+ * Send OTP (POST /:id/otp/send). Throws when the server did not send a code.
+ */
+export async function sendOtp(applicationId, contactType) {
+  const appId = requireSavedApplicationId(applicationId);
+  return sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/otp/send`,
+    await sessionHeaders(),
+    { contactType: String(contactType).toUpperCase() },
+    "Could not send the verification code. Please try again.",
+    "POST"
+  );
+}
+
+/**
+ * Verify OTP (POST /:id/otp/verify). Only the server decides whether a contact is verified.
  */
 export async function verifyOtp(applicationId, contactType, otp) {
-  if (!otp || String(otp).trim().length < 6) {
+  const cleanOtp = String(otp || "").trim();
+  if (cleanOtp.length < 6) {
     throw new Error("Please enter a valid 6-digit numeric OTP.");
   }
-  const cleanOtp = String(otp).trim();
   const cType = String(contactType).toUpperCase();
-  const token = await getValidSessionToken();
-  const appId = applicationId || (typeof window !== "undefined" && localStorage.getItem("pintree_application_id"));
-
-  if (appId && isValidRealApplicationId(appId)) {
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch(`${USER_API_BASE}/accounts/news-media/${appId}/otp/verify`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ contactType: cType, otp: cleanOtp }),
-      });
-
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.status === "success") {
-        const updatedCache = {
-          ...(getCachedDraft() || {}),
-          ...(cType === "EMAIL"
-            ? { isEmailVerified: true, officialEmailVerified: true }
-            : { isMobileVerified: true, primaryMobileVerified: true }),
-        };
-        setCachedDraft(updatedCache);
-        return json;
-      }
-      if (json?.message) {
-        throw new Error(json.message);
-      }
-    } catch (e) {
-      if (e.message && !e.message.includes("fetch")) throw e;
-    }
-  }
-
-  // Local fallback acceptance for 123456
-  const updatedCache = {
-    ...(getCachedDraft() || {}),
-    ...(cType === "EMAIL"
-      ? { isEmailVerified: true, officialEmailVerified: true }
-      : { isMobileVerified: true, primaryMobileVerified: true }),
-  };
-  setCachedDraft(updatedCache);
-
-  return {
-    status: "success",
-    message: (cType === "EMAIL" ? "Email" : "Mobile number") + " verified successfully",
-    data: {
-      applicationId: appId,
-      contactType: cType,
-      isVerified: true,
-      verified: true,
-    },
-  };
+  const appId = requireSavedApplicationId(applicationId);
+  const json = await sendStepRequest(
+    `${USER_API_BASE}/accounts/news-media/${appId}/otp/verify`,
+    await sessionHeaders(),
+    { contactType: cType, otp: cleanOtp },
+    "Could not verify the code. Please try again.",
+    "POST"
+  );
+  setCachedDraft({
+    ...getCachedDraft(),
+    ...contactVerificationFlags(cType === "EMAIL" ? true : undefined, cType === "MOBILE" ? true : undefined),
+  });
+  return json;
 }
 
 /**
@@ -1507,7 +1514,9 @@ export async function submitApplication(applicationId, explicitToken = null) {
       json?.error?.message ||
       json?.message ||
       "Failed to submit News & Media application.";
-    throw new Error(errorMsg);
+    const error = new Error(errorMsg);
+    error.status = res.status;
+    throw error;
   }
 
   throw new Error("A valid application ID is required to submit your application.");
@@ -1534,7 +1543,65 @@ export async function registerDedicatedCredentials(payload) {
     ...(payload.device ? { device: payload.device } : {}),
   };
 
+  // The server checks this proves the caller owns the application. The onboarding token
+  // is bound to the application (and to the signed-in user, if any), so prefer it.
+  const headers = { "Content-Type": "application/json" };
+  const onboardingToken =
+    typeof window !== "undefined" ? localStorage.getItem("pintree_onboarding_token") : null;
+  const ownerToken =
+    onboardingToken && !isTokenExpired(onboardingToken, 30)
+      ? onboardingToken
+      : await getValidAccessToken();
+  if (ownerToken) headers["Authorization"] = `Bearer ${ownerToken}`;
+
   const res = await fetch(`${USER_API_BASE}/auth/news-media/register`, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.status === "error") {
+    throw authApiError(res, json, "Failed to register News & Media account credentials.");
+  }
+
+  storeNewsMediaSession(json?.data);
+  return json;
+}
+
+/** Builds an Error from an auth API failure; `status` carries the HTTP code (409 = already registered). */
+function authApiError(res, json, fallback, { showFieldNames = true } = {}) {
+  const details = Array.isArray(json?.error?.details) ? json.error.details : [];
+  const detailText = details
+    .map((d) => (showFieldNames && d?.field ? `${d.field}: ${d.message}` : d?.message))
+    .filter(Boolean)
+    .join("; ");
+  const error = new Error(detailText || json?.error?.message || json?.message || fallback);
+  error.status = res.status;
+  return error;
+}
+
+function storeNewsMediaSession(resultData) {
+  if (typeof window === "undefined" || !resultData?.accessToken) return;
+  localStorage.setItem("pintree_access_token", resultData.accessToken);
+  if (resultData.userId) {
+    localStorage.setItem("pintree_user_id", resultData.userId);
+  }
+  const maxAge = resultData.expiresIn || 86400;
+  document.cookie = `pintree_token=${resultData.accessToken}; path=/; max-age=${maxAge}; SameSite=Lax`;
+}
+
+/** POST /auth/news-media/login — dedicated News & Media login (email or mobile + password). */
+export async function loginNewsMediaAccount({ email, mobileNumber, password, device } = {}) {
+  const body = {
+    password,
+    ...(email ? { email: String(email).trim().toLowerCase() } : {}),
+    ...(mobileNumber ? { mobileNumber: String(mobileNumber).trim() } : {}),
+    ...(device ? { device } : {}),
+  };
+
+  const res = await fetch(`${USER_API_BASE}/auth/news-media/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -1543,28 +1610,9 @@ export async function registerDedicatedCredentials(payload) {
 
   const json = await res.json().catch(() => null);
   if (!res.ok || json?.status === "error") {
-    const details = Array.isArray(json?.error?.details) ? json.error.details : [];
-    const detailText = details
-      .map((d) => (d?.field ? `${d.field}: ${d.message}` : d?.message))
-      .filter(Boolean)
-      .join("; ");
-    const errorMsg =
-      detailText ||
-      json?.error?.message ||
-      json?.message ||
-      "Failed to register News & Media account credentials.";
-    throw new Error(errorMsg);
+    throw authApiError(res, json, "Failed to sign in to your News & Media account.");
   }
 
-  const resultData = json?.data || {};
-  if (typeof window !== "undefined" && resultData.accessToken) {
-    localStorage.setItem("pintree_access_token", resultData.accessToken);
-    if (resultData.userId) {
-      localStorage.setItem("pintree_user_id", resultData.userId);
-    }
-    const maxAge = resultData.expiresIn || 86400;
-    document.cookie = `pintree_token=${resultData.accessToken}; path=/; max-age=${maxAge}; SameSite=Lax`;
-  }
-
+  storeNewsMediaSession(json?.data);
   return json;
 }
