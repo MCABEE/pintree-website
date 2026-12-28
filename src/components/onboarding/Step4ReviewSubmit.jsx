@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { getDeviceInfo } from "@/utils/device";
 import Icon from "./Icon";
 import Stepper from "./Stepper";
 import OnboardingBottomBar from "./OnboardingBottomBar";
@@ -398,7 +399,7 @@ export default function Step4ReviewSubmit({
         password: authPassword,
         confirmPassword: authConfirmPassword,
         device: {
-          deviceId: "dev-web-01",
+          deviceId: getDeviceInfo().deviceId,
           deviceName: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 50) : "Web",
           deviceType: "WEB",
         },

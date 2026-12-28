@@ -11,6 +11,15 @@ import {
 import { isTokenExpired, clearAuthSession, fetchAndPersistCurrentUserProfile } from "@/utils/auth";
 import { USER_API_BASE } from "@/config/api";
 import Footer from "@/components/Footer";
+import { isNewsPublisherSession } from "@/utils/newsPublisher";
+
+/** Where to go after login: account deletion and an explicit redirect win; News & Media accounts go to their dashboard. */
+async function resolvePostLoginUrl(searchParams) {
+  if (searchParams?.get("action") === "delete_account") return "/account/delete";
+  const redirectParam = searchParams?.get("redirect");
+  if (redirectParam) return redirectParam;
+  return (await isNewsPublisherSession()) ? "/publisher" : "/account";
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -57,12 +66,13 @@ export default function LoginPage() {
       return;
     }
 
-    const targetAction = searchParams.get("action");
-    const redirectUrl =
-      targetAction === "delete_account"
-        ? "/account/delete"
-        : redirectParam || "/account";
-    router.replace(redirectUrl);
+    let cancelled = false;
+    resolvePostLoginUrl(searchParams).then((redirectUrl) => {
+      if (!cancelled) router.replace(redirectUrl);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   useEffect(() => {
@@ -273,15 +283,14 @@ export default function LoginPage() {
 
       const searchParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
       const targetAction = searchParams?.get("action");
-      const redirectUrl =
-        targetAction === "delete_account"
-          ? "/account/delete"
-          : searchParams?.get("redirect") || "/account";
+      const redirectUrl = await resolvePostLoginUrl(searchParams);
 
       setSuccessMsg(
         targetAction === "delete_account"
           ? "Login successful! Redirecting to account deletion..."
-          : "Login successful! Redirecting to account..."
+          : redirectUrl === "/publisher"
+            ? "Login successful! Redirecting to your publisher dashboard..."
+            : "Login successful! Redirecting to account..."
       );
       setTimeout(() => {
         router.push(redirectUrl);
@@ -333,11 +342,7 @@ export default function LoginPage() {
       } catch {}
 
       const searchParams = new URLSearchParams(window.location.search);
-      const targetAction = searchParams.get("action");
-      const redirectUrl =
-        targetAction === "delete_account"
-          ? "/account/delete"
-          : searchParams.get("redirect") || "/account";
+      const redirectUrl = await resolvePostLoginUrl(searchParams);
 
       setSuccessMsg("Login successful! Redirecting…");
       setTimeout(() => {

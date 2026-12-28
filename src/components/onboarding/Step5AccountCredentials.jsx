@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { getDeviceInfo } from "@/utils/device";
 import Stepper from "./Stepper";
 import OnboardingBottomBar from "./OnboardingBottomBar";
 import Icon from "./Icon";
@@ -161,7 +162,7 @@ export default function Step5AccountCredentials({
         "";
 
       const device = {
-        deviceId: "dev-web-01",
+        deviceId: getDeviceInfo().deviceId,
         deviceName:
           typeof navigator !== "undefined"
             ? navigator.userAgent.slice(0, 50)
@@ -651,7 +652,7 @@ export default function Step5AccountCredentials({
               <a
                 className="group inline-flex items-center justify-center gap-2 bg-[#000000] text-white px-8 py-3.5 rounded-full font-medium text-[14px] shadow-sm hover:bg-[#1A1A1A] transition-all cursor-pointer"
                 data-path="dashboard"
-                href="/dashboard"
+                href="/publisher"
               >
                 <span>Explore Dashboard</span>
                 <Icon
