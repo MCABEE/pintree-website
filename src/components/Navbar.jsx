@@ -84,6 +84,9 @@ const Navbar = () => {
       : "";
   const navAvatarUrl = resolveProfileImageUrl(userProfile);
 
+  // The publisher dashboard has its own top bar.
+  if (pathname?.startsWith("/publisher")) return null;
+
   return (
     <header className="sticky top-0 z-50 w-full border-b border-[#ececec] bg-white font-jakarta">
       <div className="mx-auto flex h-[68px] w-full max-w-[1340px] items-center justify-between px-8">
