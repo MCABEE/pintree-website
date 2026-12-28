@@ -7,7 +7,9 @@ import { clearAuthSession } from "@/utils/auth";
 import { fetchCategories, fetchCategorySummary, setCategoryActive } from "@/utils/newsPublisher";
 
 import MIcon from "../ui/MIcon";
+import Pagination from "../ui/Pagination";
 import { useToast } from "../ui/Toast";
+import useSearchBox from "../ui/useSearchBox";
 import CategoryDetailsModal from "./CategoryDetailsModal";
 import CategoryStatusDialog from "./CategoryStatusDialog";
 import CategoryStatusPill from "./CategoryStatusPill";
@@ -18,7 +20,6 @@ const SORTS = [
   { value: "name_asc", label: "Alphabetical (A–Z)" },
   { value: "name_desc", label: "Alphabetical (Z–A)" },
 ];
-const SEARCH_DEBOUNCE_MS = 300;
 const GRID_COLUMNS = "6% 20% 36% 12% 26%";
 
 function readParams(searchParams) {
@@ -34,19 +35,6 @@ function readParams(searchParams) {
 }
 
 const pad2 = (n) => String(n).padStart(2, "0");
-
-/** Page numbers around the current page: [1, "…", 4, 5, 6, "…", 12]. */
-function pageWindow(current, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const pages = new Set([1, total, current - 1, current, current + 1]);
-  const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
-  const result = [];
-  sorted.forEach((page, index) => {
-    if (index > 0 && page - sorted[index - 1] > 1) result.push(`gap-${page}`);
-    result.push(page);
-  });
-  return result;
-}
 
 function StatCard({ label, value, hint, icon, iconTone, hintTone = "text-[#777777] font-normal", loading }) {
   return (
@@ -97,7 +85,6 @@ export default function CategoriesView() {
   const { showToast } = useToast();
   const params = readParams(searchParams);
 
-  const [searchInput, setSearchInput] = useState(params.q);
   const [summary, setSummary] = useState({ status: "loading", data: null });
   const [list, setList] = useState({ status: "loading", items: [], pagination: null, error: "" });
   const [detailsId, setDetailsId] = useState(null);
@@ -105,7 +92,6 @@ export default function CategoriesView() {
   const [actionState, setActionState] = useState({ busy: false, error: "" });
   const listRequest = useRef(0);
   const summaryRequest = useRef(0);
-  const pushedQuery = useRef(params.q); // last search term this page wrote to the URL
 
   /** Writes the table state to the URL (replace, so the back button leaves the page). */
   const updateParams = useCallback(
@@ -145,6 +131,10 @@ export default function CategoriesView() {
   }, [handleAuthError]);
 
   const { q, status, sort, page } = params;
+  const [searchInput, setSearchInput, clearSearchBox] = useSearchBox(
+    q,
+    useCallback((term) => updateParams({ q: term, page: 1 }), [updateParams]),
+  );
 
   const loadList = useCallback(async () => {
     const id = ++listRequest.current;
@@ -172,25 +162,6 @@ export default function CategoriesView() {
   useEffect(() => {
     loadList();
   }, [loadList]);
-
-  // Debounced search → URL (page resets to 1).
-  useEffect(() => {
-    const term = searchInput.trim();
-    if (term === q) return undefined;
-    const timer = setTimeout(() => {
-      pushedQuery.current = term;
-      updateParams({ q: term, page: 1 });
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [searchInput, q, updateParams]);
-
-  // Keep the box in step when the URL changes from outside (back/forward). Our own debounced
-  // writes are skipped, or text typed while the URL was updating would be overwritten.
-  useEffect(() => {
-    if (q === pushedQuery.current) return;
-    pushedQuery.current = q;
-    setSearchInput(q);
-  }, [q]);
 
   const openStatusDialog = (category) => {
     setActionState({ busy: false, error: "" });
@@ -238,8 +209,6 @@ export default function CategoriesView() {
   const pagination = list.pagination;
   const totalPages = pagination?.totalPages || 1;
   const total = pagination?.total ?? 0;
-  const firstRow = total ? (page - 1) * PAGE_SIZE + 1 : 0;
-  const lastRow = Math.min(page * PAGE_SIZE, total);
   const tabs = [
     { value: "all", label: "All Categories", count: counts?.total },
     { value: "active", label: "Active", count: counts?.active },
@@ -435,8 +404,7 @@ export default function CategoriesView() {
                   <button
                     type="button"
                     onClick={() => {
-                      pushedQuery.current = "";
-                      setSearchInput("");
+                      clearSearchBox();
                       updateParams({ q: "", page: 1 });
                     }}
                     className="mt-4 px-4 py-2 text-sm font-medium text-[#404040] bg-white border border-[#D4D4D4] rounded-lg hover:bg-[#F5F5F5] cursor-pointer"
@@ -525,59 +493,14 @@ export default function CategoriesView() {
           </div>
         </div>
 
-        {total > 0 ? (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-            <span className="text-[13px] text-[#777777]">
-              Showing{" "}
-              <span className="font-medium text-[#131313]">
-                {firstRow}–{lastRow}
-              </span>{" "}
-              of <span className="font-medium text-[#131313]">{total}</span>{" "}
-              {total === 1 ? "category" : "categories"}
-            </span>
-            {totalPages > 1 ? (
-              <nav aria-label="Pagination" className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => updateParams({ page: page - 1 })}
-                  className="px-3 py-1.5 rounded-lg border border-[#E5E5E5] text-xs font-medium text-[#131313] hover:bg-[#F5F5F5] transition-colors cursor-pointer disabled:text-[#A3A3A3] disabled:bg-[#F5F5F5] disabled:cursor-not-allowed"
-                >
-                  Previous
-                </button>
-                {pageWindow(page, totalPages).map((item) =>
-                  typeof item === "string" ? (
-                    <span key={item} className="px-1.5 text-xs text-[#A3A3A3]">
-                      …
-                    </span>
-                  ) : (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-current={item === page ? "page" : undefined}
-                      onClick={() => item !== page && updateParams({ page: item })}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        item === page
-                          ? "bg-[#204654] text-white shadow-sm"
-                          : "border border-[#E5E5E5] text-[#525252] hover:bg-[#F5F5F5]"
-                      }`}
-                    >
-                      {item}
-                    </button>
-                  ),
-                )}
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => updateParams({ page: page + 1 })}
-                  className="px-3 py-1.5 rounded-lg border border-[#E5E5E5] text-xs font-medium text-[#131313] hover:bg-[#F5F5F5] transition-colors cursor-pointer disabled:text-[#A3A3A3] disabled:bg-[#F5F5F5] disabled:cursor-not-allowed"
-                >
-                  Next
-                </button>
-              </nav>
-            ) : null}
-          </div>
-        ) : null}
+        <Pagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          totalPages={totalPages}
+          noun={["category", "categories"]}
+          onChange={(next) => updateParams({ page: next })}
+        />
       </section>
 
       <CategoryStatusDialog

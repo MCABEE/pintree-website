@@ -463,6 +463,9 @@ export default function CreateNewsPostView() {
 
   const header = (
     <div className="flex flex-col gap-1">
+      <Link href="/publisher/posts" className="inline-flex items-center gap-1 w-fit text-[13px] font-medium text-[#204654] hover:underline">
+        <MIcon name="arrow_back" size={16} /> News Posts
+      </Link>
       <h1 className="text-[30px] sm:text-[34px] font-bold text-[#202020] tracking-tight leading-tight">
         {post.id ? (isScheduled ? "Edit Scheduled Post" : "Edit Draft") : "Create News Post"}
       </h1>

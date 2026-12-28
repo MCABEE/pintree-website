@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { NEWS_IMAGE_MAX_BYTES, NEWS_IMAGE_TYPES, uploadNewsImage } from "@/utils/newsPublisher";
 
 import MIcon from "../ui/MIcon";
+import { articleTextClass } from "./PostFormParts";
 import { htmlHasContent } from "./newsPostForm";
 
 const escapeAttr = (value) =>
@@ -257,7 +258,7 @@ export default function RichTextEditor({ id, initialHtml = "", onChange, onError
             document.execCommand("insertText", false, text);
             emit();
           }}
-          className="[&_h2]:text-[18px] [&_h2]:font-semibold [&_h2]:my-2 [&_h3]:text-[16px] [&_h3]:font-semibold [&_p]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:border-l-4 [&_blockquote]:border-[#204654]/30 [&_blockquote]:pl-3 [&_blockquote]:text-[#525252] [&_blockquote]:italic [&_a]:text-[#204654] [&_a]:underline [&_img]:max-w-full [&_img]:rounded-lg [&_img]:my-2 min-h-[220px] max-h-[560px] overflow-y-auto p-4 text-[14px] text-[#131313] leading-relaxed outline-none"
+          className={`${articleTextClass} min-h-[220px] max-h-[560px] overflow-y-auto p-4 outline-none`}
         />
       </div>
     </div>

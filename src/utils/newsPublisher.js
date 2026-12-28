@@ -224,6 +224,21 @@ export const fetchNewsSeries = (params = {}) =>
 export const createNewsSeries = (body) =>
   request("/series", { method: "POST", body, fallback: "Could not create the news series." });
 
+/* ---------- News Posts list ---------- */
+
+/**
+ * `{ items, counts: { all, published, scheduled, drafts, failed }, pagination }`
+ * @param {{status?: string, search?: string, categoryId?: string, format?: 'ARTICLE'|'YOUTUBE', page?: number, limit?: number}} params
+ *   `status`: ALL, or any of PUBLISHED, SCHEDULED, DRAFT, FAILED separated by commas
+ */
+export const fetchNewsPosts = (params = {}) =>
+  request(`/posts${query(params)}`, { fallback: "Could not load your news posts." });
+
+export const deleteNewsPost = (id) =>
+  request(`/posts/${encodeURIComponent(id)}`, { method: "DELETE", fallback: "Could not delete this post." });
+
+/* ---------- One news post ---------- */
+
 export const createNewsPost = (body) =>
   request("/posts", { method: "POST", body, fallback: "Could not save the draft." });
 

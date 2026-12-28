@@ -2,8 +2,11 @@
 
 import MIcon from "../ui/MIcon";
 
-/** "Live Mobile Feed Preview": how the post card will look in the Pintree feed. */
-export default function FeedPreview({ me, form, categoryName, specializedName }) {
+/**
+ * "Live Mobile Feed Preview": how the post card will look in the Pintree feed.
+ * `published` (`{ when, views }`, as text) shows a post that is already out.
+ */
+export default function FeedPreview({ me, form, categoryName, specializedName, published }) {
   const isArticle = form.format === "ARTICLE";
   const name = me?.publicationName || "Your publication";
   const handle = me?.handle ? `@${String(me.handle).replace(/^@/, "")}` : "";
@@ -12,7 +15,7 @@ export default function FeedPreview({ me, form, categoryName, specializedName })
   return (
     <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F7] p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <span className="text-[12px] font-semibold uppercase tracking-wider text-[#525252]">Live Mobile Feed Preview</span>
+        <span className="text-[12px] font-semibold uppercase tracking-wider text-[#525252]">{published ? "Feed post" : "Live Mobile Feed Preview"}</span>
         <span className="text-[11px] font-medium text-[#777777] bg-white px-2.5 py-0.5 rounded-full border border-[#E5E5E5]">
           {isArticle ? "Article Post" : "YouTube Post"}
         </span>
@@ -32,7 +35,8 @@ export default function FeedPreview({ me, form, categoryName, specializedName })
             <div className="flex flex-col min-w-0">
               <span className="text-[14px] font-semibold text-[#131313] leading-tight truncate">{name}</span>
               <span className="text-[12px] text-[#777777] truncate">
-                {handle ? `${handle} · ` : ""}Just now
+                {handle ? `${handle} · ` : ""}
+                {published?.when || "Just now"}
               </span>
             </div>
           </div>
@@ -116,21 +120,27 @@ export default function FeedPreview({ me, form, categoryName, specializedName })
           </div>
         ) : null}
 
-        <div className="flex items-center justify-between pt-3 border-t border-[#E5E5E5] text-[#525252]">
-          <div className="flex items-center gap-5">
-            <span className="inline-flex items-center gap-1.5 text-[12px]">
-              <MIcon name="favorite" size={18} />0
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-[12px]">
-              <MIcon name="chat_bubble" size={18} />0
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-[12px]">
-              <MIcon name="share" size={18} />
-              Share
-            </span>
+        {published ? (
+          published.views && (
+            <span className="pt-3 border-t border-[#E5E5E5] text-[12px] text-[#525252]">{published.views}</span>
+          )
+        ) : (
+          <div className="flex items-center justify-between pt-3 border-t border-[#E5E5E5] text-[#525252]">
+            <div className="flex items-center gap-5">
+              <span className="inline-flex items-center gap-1.5 text-[12px]">
+                <MIcon name="favorite" size={18} />0
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[12px]">
+                <MIcon name="chat_bubble" size={18} />0
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[12px]">
+                <MIcon name="share" size={18} />
+                Share
+              </span>
+            </div>
+            <span className="text-[11px] text-[#777777]">0 views</span>
           </div>
-          <span className="text-[11px] text-[#777777]">0 views</span>
-        </div>
+        )}
       </article>
     </div>
   );

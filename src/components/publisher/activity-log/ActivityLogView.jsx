@@ -6,7 +6,8 @@ import { fetchActivity } from "@/utils/newsPublisher";
 
 import MemberAvatar from "../MemberAvatar";
 import { usePublisher } from "../PublisherContext";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "../posts/PostFormParts";
+import { primaryButtonClass, secondaryButtonClass } from "../posts/PostFormParts";
+import FilterSelect from "../ui/FilterSelect";
 import MIcon from "../ui/MIcon";
 import { ACTIVITY_TYPES, describe, formatWhen, groupByDay } from "./activityText";
 
@@ -53,32 +54,6 @@ function Entry({ entry, timeZone }) {
         </time>
       </div>
     </li>
-  );
-}
-
-function Filter({ id, label, value, onChange, allLabel, options }) {
-  return (
-    <div className="flex flex-col gap-1.5 flex-1 sm:max-w-[240px]">
-      <label htmlFor={id} className="text-[12px] font-medium text-[#525252]">
-        {label}
-      </label>
-      <div className="relative flex items-center">
-        <select
-          id={id}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className={`${inputClass(false)} h-10 px-3 pr-9 appearance-none cursor-pointer`}
-        >
-          <option value="">{allLabel}</option>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <MIcon name="expand_more" size={20} className="text-[#777777] absolute right-2.5 pointer-events-none" />
-      </div>
-    </div>
   );
 }
 
@@ -159,7 +134,7 @@ export default function ActivityLogView() {
 
       <div className="flex flex-col sm:flex-row sm:items-end gap-3">
         {view.scope === "ALL" ? (
-          <Filter
+          <FilterSelect
             id="activity-person"
             label="Person"
             allLabel="Everyone"
@@ -168,7 +143,7 @@ export default function ActivityLogView() {
             options={view.people.map(({ id, name }) => ({ value: id, label: name }))}
           />
         ) : null}
-        <Filter
+        <FilterSelect
           id="activity-type"
           label="Activity"
           allLabel="All activity"

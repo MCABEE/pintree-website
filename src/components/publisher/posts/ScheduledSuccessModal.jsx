@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import MIcon from "../ui/MIcon";
 import Modal from "../ui/Modal";
 import { formatDateLabel, formatTime12 } from "./newsPostForm";
@@ -68,6 +70,9 @@ export default function ScheduledSuccessModal({ result, onDone }) {
           >
             Done
           </button>
+          <Link href="/publisher/scheduled" className="mt-3 text-[13px] font-medium text-[#204654] hover:underline">
+            View scheduled posts
+          </Link>
         </div>
       ) : null}
     </Modal>
