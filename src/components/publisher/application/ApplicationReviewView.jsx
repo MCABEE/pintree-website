@@ -12,6 +12,7 @@ import MIcon from "../ui/MIcon";
 import { useToast } from "../ui/Toast";
 import ActionRequiredView from "./ActionRequiredView";
 import ApplicationDeclinedView from "./ApplicationDeclinedView";
+import UnderReviewView, { isUnderReview } from "./UnderReviewView";
 
 function Message({ icon, title, body, action, onAction }) {
   return (
@@ -29,8 +30,8 @@ function Message({ icon, title, body, action, onAction }) {
 }
 
 /**
- * Shown in place of every dashboard page while the application waits on the publisher
- * (ACTION_REQUIRED) or was declined (REJECTED).
+ * Shown in place of every dashboard page while the application is being reviewed, waits on the
+ * publisher (ACTION_REQUIRED) or was declined (REJECTED).
  */
 export default function ApplicationReviewView() {
   const router = useRouter();
@@ -65,6 +66,15 @@ export default function ApplicationReviewView() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The decision is made elsewhere, so look again when the person comes back to this tab.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reloadMe();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [reloadMe]);
 
   const { application } = state;
 
@@ -103,6 +113,10 @@ export default function ApplicationReviewView() {
         }}
       />
     );
+  }
+
+  if (state.status === "ready" && isUnderReview(application.status)) {
+    return <UnderReviewView application={application} timeZone={me?.timeZone} />;
   }
 
   if (state.status === "ready" && application.status === "REJECTED") {

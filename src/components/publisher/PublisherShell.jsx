@@ -67,8 +67,10 @@ const primaryButton =
 const secondaryButton =
   "px-4 py-2 text-sm font-medium text-[#404040] bg-white border border-[#D4D4D4] rounded-lg hover:bg-[#F5F5F5] transition-colors cursor-pointer";
 
-/** Not approved, but shown inside the dashboard frame: the publisher must act, or the decision is final. */
+/** Submitted but not approved: shown inside the dashboard frame, with the menu locked. */
 const LOCKED_MENU_NOTES = {
+  UNDER_REVIEW: "Your dashboard opens once your application is approved.",
+  VERIFICATION_IN_PROGRESS: "Your dashboard opens once your application is approved.",
   ACTION_REQUIRED: "Your dashboard opens once your application is approved.",
   REJECTED: "The dashboard is only available to approved publications.",
 };
@@ -98,7 +100,7 @@ function MobileDrawer({ open, onClose, lockedNote }) {
 /**
  * Frame of every /publisher page: loads the publication (GET /news-media/me), sends logged-out
  * visitors to login, stops non-publisher accounts, holds back publishers until their application
- * is approved (a request for details or a rejection shows inside the frame), asks who is using the
+ * is approved (its status shows inside the frame once it is submitted), asks who is using the
  * shared login, and lays out top bar, header and sidebar.
  */
 export default function PublisherShell({ children }) {
@@ -175,7 +177,7 @@ export default function PublisherShell({ children }) {
   // Only approved publishers get the dashboard (the API enforces the same rule).
   const lockedNote = LOCKED_MENU_NOTES[state.me?.applicationStatus];
   if (!lockedNote && state.me?.applicationStatus !== "APPROVED") {
-    return <ApplicationPending me={state.me} onCheckAgain={reloadMe} />;
+    return <ApplicationPending me={state.me} />;
   }
 
   if (state.me.memberRequired) {
