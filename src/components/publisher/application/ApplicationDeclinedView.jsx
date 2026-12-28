@@ -6,16 +6,7 @@ import { useRouter } from "next/navigation";
 import { clearAuthSession } from "@/utils/auth";
 
 import MIcon from "../ui/MIcon";
-import { formatLongDate } from "./requestForm";
-
-function Row({ label, children }) {
-  return (
-    <div className="py-3.5 grid grid-cols-1 sm:grid-cols-2 gap-1 sm:gap-2 sm:items-center">
-      <dt className="text-[14px] font-medium text-[#525252]">{label}</dt>
-      <dd className="text-[14px] font-semibold text-[#131313] break-words min-w-0">{children}</dd>
-    </div>
-  );
-}
+import ApplicationDetails, { closeButtonClass } from "./ApplicationDetails";
 
 /** "Your Application Was Not Approved": the decision is final, so the only actions are support and Close. */
 export default function ApplicationDeclinedView({ application, timeZone }) {
@@ -50,18 +41,12 @@ export default function ApplicationDeclinedView({ application, timeZone }) {
         </div>
       </section>
 
-      <section className="w-full rounded-xl bg-white border border-[#E5E5E5] p-6 flex flex-col gap-4">
-        <h2 className="text-[18px] font-semibold text-[#131313] tracking-tight">Application Details</h2>
-        <dl className="flex flex-col divide-y divide-[#E5E5E5]">
-          <Row label="Organisation">{application.publicationName || "—"}</Row>
-          <Row label="Application Type">News &amp; Media Publisher</Row>
-          <Row label="Application Submitted">{formatLongDate(application.submittedAt, timeZone)}</Row>
-          <Row label="Decision Date">{formatLongDate(application.reviewedAt, timeZone)}</Row>
-          <Row label="Application Status">
-            <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#FEE2E2] text-[#B91C1C]">Declined</span>
-          </Row>
-        </dl>
-      </section>
+      <ApplicationDetails
+        application={application}
+        timeZone={timeZone}
+        status={{ label: "Declined", className: "bg-[#FEE2E2] text-[#B91C1C]" }}
+        showDecision
+      />
 
       <section className="w-full rounded-xl bg-white border border-[#E5E5E5] p-6 flex flex-col gap-3">
         <h2 className="text-[18px] font-semibold text-[#131313] tracking-tight">Reason for Decision</h2>
@@ -78,11 +63,7 @@ export default function ApplicationDeclinedView({ application, timeZone }) {
       </section>
 
       <div className="flex items-center pt-2">
-        <button
-          type="button"
-          onClick={close}
-          className="px-5 py-2.5 text-[14px] font-medium rounded-lg border border-[#E5E5E5] bg-white text-black hover:bg-neutral-50 transition-colors cursor-pointer"
-        >
+        <button type="button" onClick={close} className={closeButtonClass}>
           Close
         </button>
       </div>

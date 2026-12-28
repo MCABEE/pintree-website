@@ -1,6 +1,6 @@
 # Plan: "More details needed" and "Application declined" screens
 
-Status: plan only, nothing built.
+Status: built. The "Under Review" screen (also used for Verification in Progress) was added to the same frame later; it uses `GET /v1/news-media/application` too, and its Close goes to the home page without logging out.
 
 When an admin asks for more details or rejects a News & Media application, the publisher sees one of two new screens at `/publisher`. **"Update Information" opens a popup** showing only the details and uploads the admin asked for. The publisher never goes back to the onboarding edit steps.
 

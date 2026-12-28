@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 
 import { clearAuthSession } from "@/utils/auth";
 import { APPLICATION_STATUS_LABELS } from "@/utils/newsPublisher";
@@ -10,18 +9,6 @@ import { APPLICATION_STATUS_LABELS } from "@/utils/newsPublisher";
 import MIcon from "./ui/MIcon";
 
 const COPY = {
-  UNDER_REVIEW: {
-    icon: "hourglass_top",
-    tone: "bg-[#FFF8E6] text-[#B45309] border-[#FDE68A]",
-    title: "Your application is under review",
-    body: "Our team is reviewing your publication. Your dashboard opens as soon as your account is approved.",
-  },
-  VERIFICATION_IN_PROGRESS: {
-    icon: "fact_check",
-    tone: "bg-[#FFF8E6] text-[#B45309] border-[#FDE68A]",
-    title: "We're verifying your documents",
-    body: "We're checking your documents and press credentials. Your dashboard opens as soon as your account is approved.",
-  },
   DRAFT: {
     icon: "edit_note",
     tone: "bg-[#F5F5F5] text-[#525252] border-[#E5E5E5]",
@@ -38,23 +25,13 @@ const FALLBACK = {
 };
 
 /**
- * Shown instead of the dashboard until the News & Media application is approved. ACTION_REQUIRED and
- * REJECTED have their own screens (application/ApplicationReviewView).
+ * Shown instead of the dashboard while there is no submitted News & Media application. Submitted ones
+ * have their own screens (application/ApplicationReviewView).
  */
-export default function ApplicationPending({ me, onCheckAgain }) {
+export default function ApplicationPending({ me }) {
   const router = useRouter();
-  const [checking, setChecking] = useState(false);
   const status = me?.applicationStatus;
   const copy = COPY[status] || FALLBACK;
-
-  const checkAgain = async () => {
-    setChecking(true);
-    try {
-      await onCheckAgain();
-    } finally {
-      setChecking(false);
-    }
-  };
 
   const logOut = () => {
     clearAuthSession();
@@ -95,17 +72,6 @@ export default function ApplicationPending({ me, onCheckAgain }) {
             {status ? "View Application Details" : "Start an Application"}
             <MIcon name="arrow_forward" size={16} />
           </Link>
-          {status && status !== "DRAFT" ? (
-            <button
-              type="button"
-              onClick={checkAgain}
-              disabled={checking}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium text-[#404040] bg-white border border-[#D4D4D4] rounded-lg hover:bg-[#F5F5F5] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
-            >
-              <MIcon name="refresh" size={16} />
-              {checking ? "Checking…" : "Check status"}
-            </button>
-          ) : null}
           <button
             type="button"
             onClick={logOut}
