@@ -77,6 +77,9 @@ export default function FeedPreview({ me, form, categoryName, specializedName, p
           </div>
         ) : (
           <div className="flex flex-col gap-3">
+            {form.headline.trim() ? (
+              <h3 className="text-[18px] font-semibold leading-snug break-words text-[#131313]">{form.headline.trim()}</h3>
+            ) : null}
             <p className={`text-[14px] leading-relaxed break-words whitespace-pre-line ${form.summary.trim() ? "text-[#131313]" : "text-[#A3A3A3]"}`}>
               {form.summary.trim() || "Your video news caption will appear here..."}
             </p>

@@ -49,6 +49,7 @@ import {
   findPublishIssues,
   formatDateLabel,
   formatTime12,
+  headlineFromTitle,
   mapServerFieldErrors,
   newsPostDetailToForm,
   toNewsPostPayload,
@@ -60,6 +61,13 @@ const PAGE_PATH = "/publisher/posts/new";
 const SCHEDULE_FIELDS = ["date", "time"];
 /** Fields whose input sits inside a wrapper with a different id. */
 const SCROLL_TARGET = { featuredImageId: "featured-media-section", format: "post-format", arrangement: "post-arrangement" };
+
+/** { headline: "Enter a headline", … } → "Enter a headline. Choose a news category." in page order, at most three. */
+function listProblems(fieldErrors) {
+  const messages = FIELD_ORDER.filter((field) => fieldErrors[field]).map((field) => fieldErrors[field].replace(/\.$/, ""));
+  const more = messages.length - 3;
+  return `${messages.slice(0, 3).join(". ")}${more > 0 ? `, and ${more} more` : ""}.`;
+}
 
 const payloadKey = (form) => JSON.stringify(toNewsPostPayload(form));
 
@@ -293,7 +301,7 @@ export default function CreateNewsPostView() {
       showToast(
         error.status === 404 ? error.apiMessage : "Please fix the highlighted fields.",
         "error",
-        error.status === 404 ? "" : "Some details need your attention before this post can go out.",
+        error.status === 404 ? "" : listProblems(fieldErrors),
       );
       return fieldErrors;
     }
@@ -343,7 +351,7 @@ export default function CreateNewsPostView() {
     const issues = findPublishIssues(form, categories.status === "ready" ? categories.items : []);
     if (!Object.keys(issues).length) return true;
     showFieldErrors(issues);
-    showToast("Please fix the highlighted fields.", "error", "Some details need your attention before this post can go out.");
+    showToast("Please fix the highlighted fields.", "error", listProblems(issues));
     return false;
   };
 
@@ -434,9 +442,11 @@ export default function CreateNewsPostView() {
       }
       setForm((f) => ({
         ...f,
+        headline: f.headline.trim() ? f.headline : headlineFromTitle(video.title),
         youtube: { videoId: video.videoId, title: video.title || "", thumbnailUrl: video.thumbnailUrl || null },
       }));
       clearError("youtubeUrl");
+      if (video.title) clearError("headline");
       setYoutubeCheck({ status: "ok", message: video.title || "" });
     } catch (error) {
       if (handleAuthError(error)) return;
@@ -472,6 +482,28 @@ export default function CreateNewsPostView() {
       <p className="text-[14px] text-[#525252] leading-relaxed">
         Compose your news story, organise it and publish it to your Pintree audience.
       </p>
+    </div>
+  );
+
+  const headlineField = (
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel htmlFor="headline" required>
+        Headline
+      </FieldLabel>
+      <input
+        id="headline"
+        type="text"
+        value={form.headline}
+        maxLength={HEADLINE_MAX}
+        disabled={working}
+        onChange={(event) => update("headline", event.target.value)}
+        placeholder="Enter a compelling news headline..."
+        aria-invalid={Boolean(errors.headline) || undefined}
+        aria-describedby={describedBy(errors, "headline")}
+        className={`${inputClass(Boolean(errors.headline))} h-11 px-3.5`}
+      />
+      <FieldError id="headline-error" message={errors.headline} />
+      <CharCounter value={form.headline} max={HEADLINE_MAX} />
     </div>
   );
 
@@ -603,25 +635,7 @@ export default function CreateNewsPostView() {
           <SectionCard number="03" title="News Content">
             {isArticle ? (
               <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <FieldLabel htmlFor="headline" required>
-                    Headline
-                  </FieldLabel>
-                  <input
-                    id="headline"
-                    type="text"
-                    value={form.headline}
-                    maxLength={HEADLINE_MAX}
-                    disabled={working}
-                    onChange={(event) => update("headline", event.target.value)}
-                    placeholder="Enter a compelling news headline..."
-                    aria-invalid={Boolean(errors.headline) || undefined}
-                    aria-describedby={describedBy(errors, "headline")}
-                    className={`${inputClass(Boolean(errors.headline))} h-11 px-3.5`}
-                  />
-                  <FieldError id="headline-error" message={errors.headline} />
-                  <CharCounter value={form.headline} max={HEADLINE_MAX} />
-                </div>
+                {headlineField}
 
                 <div className="flex flex-col gap-1.5">
                   <FieldLabel htmlFor="summary" required>
@@ -790,6 +804,8 @@ export default function CreateNewsPostView() {
                     )}
                   </span>
                 </div>
+
+                {headlineField}
 
                 <div className="flex flex-col gap-1.5">
                   <FieldLabel htmlFor="summary" required>

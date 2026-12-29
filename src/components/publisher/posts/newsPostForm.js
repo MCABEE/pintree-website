@@ -50,9 +50,23 @@ export function htmlHasContent(html) {
   return text.length > 0;
 }
 
-/** Body for POST /posts and PUT /posts/:id. Every field is sent, so a blank field clears it. */
+/** A video's title as a headline, cut to the allowed length without splitting an emoji. */
+export const headlineFromTitle = (title) =>
+  String(title ?? "")
+    .trim()
+    .slice(0, HEADLINE_MAX)
+    .replace(/[\uD800-\uDBFF]$/, "");
+
+/**
+ * Body for POST /posts and PUT /posts/:id. Every field is sent, so a blank field clears it.
+ * Links typed for the other format or read mode are kept only when they work: the server refuses a wrong
+ * link, and the publisher could not see which field to fix.
+ */
 export function toNewsPostPayload(form) {
   const isSeries = form.arrangement === "SERIES";
+  const isArticle = form.format === "ARTICLE";
+  const externalUrl = textOrNull(form.externalUrl);
+  const showsExternalUrl = isArticle && form.readMode === "EXTERNAL";
   return {
     format: form.format,
     arrangement: form.arrangement,
@@ -61,8 +75,8 @@ export function toNewsPostPayload(form) {
     summary: textOrNull(form.summary),
     readMode: form.readMode || null,
     bodyHtml: htmlHasContent(form.bodyHtml) ? form.bodyHtml : null,
-    externalUrl: textOrNull(form.externalUrl),
-    youtubeUrl: textOrNull(form.youtubeUrl),
+    externalUrl: showsExternalUrl || isHttpUrl(externalUrl) ? externalUrl : null,
+    youtubeUrl: !isArticle || form.youtube ? textOrNull(form.youtubeUrl) : null,
     featuredImageId: form.featuredImage?.id || null,
     imageCaption: textOrNull(form.imageCaption),
     imageAltText: textOrNull(form.imageAltText),
