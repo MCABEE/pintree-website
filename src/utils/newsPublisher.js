@@ -224,6 +224,30 @@ export const fetchNewsSeries = (params = {}) =>
 export const createNewsSeries = (body) =>
   request("/series", { method: "POST", body, fallback: "Could not create the news series." });
 
+/* ---------- Dashboard numbers ---------- */
+
+/** The server does not count reach and clicks yet: until these APIs exist (404) there is no data (null). */
+const notCountedYet = (error) => {
+  if (error.status === 404) return null;
+  throw error;
+};
+
+/** `{ monthlyReach, avgViewsPerPost, todayReach }`, each `{ value, changePct }`. */
+export const fetchDashboardSummary = () =>
+  request("/dashboard/summary", { fallback: "Could not load your reach." }).catch(notCountedYet);
+
+/**
+ * `{ range, points: [{ date: 'YYYY-MM-DD', reach, clicks }], totals: { reach, reachChangePct, clicks,
+ * clicksChangePct, avgReadSeconds, avgReadChangeSeconds } }`
+ * @param {'7d'|'30d'|'90d'} range
+ */
+export const fetchPerformance = (range) =>
+  request(`/dashboard/performance${query({ range })}`, { fallback: "Could not load your performance." }).catch(notCountedYet);
+
+/** `{ items }`: news posts as in fetchNewsPosts, plus `badge` and `avgReadSeconds`. */
+export const fetchPopularPosts = () =>
+  request("/dashboard/popular?limit=5", { fallback: "Could not load your popular posts." }).catch(notCountedYet);
+
 /* ---------- News Posts list ---------- */
 
 /**
