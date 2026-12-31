@@ -7,6 +7,7 @@ import {
   getSupportArticles,
   getSupportTopics,
   getTopicBySlugOrId,
+  getTopicSlug,
 } from "@/utils/support";
 
 export const dynamicParams = true;
@@ -32,7 +33,7 @@ export async function generateMetadata({ params }) {
     const article = await getSupportArticleBySlug(slug);
     if (article) {
       return {
-        title: `${article.headline} | Pintree Help Center`,
+        title: `${article.headline} | Help Center`,
         description: article.excerpt || article.headline,
       };
     }
@@ -40,16 +41,18 @@ export async function generateMetadata({ params }) {
     const topic = await getTopicBySlugOrId(slug);
     if (topic) {
       return {
-        title: `${topic.heading} — Pintree Help Center`,
+        title: `${topic.heading} | Help Center`,
+        // Same content as the topic page.
+        alternates: { canonical: `/support/topic/${getTopicSlug(topic)}` },
         description:
           topic.subHeading ||
           `Help articles and documentation for ${topic.heading} on Pintree.`,
       };
     }
 
-    return { title: "Help Center | Pintree" };
+    return { title: "Help Center" };
   } catch {
-    return { title: "Help Center | Pintree" };
+    return { title: "Help Center" };
   }
 }
 

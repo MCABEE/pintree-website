@@ -2,7 +2,7 @@ import Footer from "@/components/Footer";
 import AboutView from "./AboutView";
 
 export const metadata = {
-  title: "About",
+  title: "About Us",
   description:
     "Pintree brings people together through personal connections, shared interests and meaningful conversations.",
 };

@@ -2,7 +2,9 @@ import Footer from "@/components/Footer";
 import ContactSupportView from "@/app/contact/ContactSupportView";
 
 export const metadata = {
-  title: "Pintree — Submit a Support Request",
+  title: "Contact Support",
+  // Same content as /contact.
+  alternates: { canonical: "/contact" },
   description: "Submit a support request to the Pintree support team.",
 };
 
