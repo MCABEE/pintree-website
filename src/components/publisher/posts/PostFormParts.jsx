@@ -16,6 +16,10 @@ export const secondaryButtonClass =
 export const primaryButtonClass =
   "h-10 px-5 rounded-lg bg-[#204654] hover:bg-[#183641] text-[13px] font-semibold text-white transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed";
 
+/** How the article's own tags look, in the editor and when reading it. */
+export const articleTextClass =
+  "[&_h2]:text-[18px] [&_h2]:font-semibold [&_h2]:my-2 [&_h3]:text-[16px] [&_h3]:font-semibold [&_p]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:border-l-4 [&_blockquote]:border-[#204654]/30 [&_blockquote]:pl-3 [&_blockquote]:text-[#525252] [&_blockquote]:italic [&_a]:text-[#204654] [&_a]:underline [&_img]:max-w-full [&_img]:rounded-lg [&_img]:my-2 text-[14px] text-[#131313] leading-relaxed";
+
 /** Numbered composer card: "01 Choose Post Format". */
 export function SectionCard({ number, title, children, id }) {
   return (

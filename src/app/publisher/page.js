@@ -1,4 +1,4 @@
-import OverviewView from "@/components/publisher/OverviewView";
+import OverviewView from "@/components/publisher/overview/OverviewView";
 
 export default function PublisherOverviewPage() {
   return <OverviewView />;

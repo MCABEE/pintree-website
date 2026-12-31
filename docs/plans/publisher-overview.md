@@ -2,6 +2,10 @@
 
 Scope: the Overview (Dashboard) screen at `/publisher`, as in the design. It covers the backend (pintree-user-server), the website (pintree-website), and what has to exist first. It builds on [news-publisher-dashboard.md](news-publisher-dashboard.md) and [publisher-website-phase1.md](publisher-website-phase1.md).
 
+**Status:** the page is built on website branch `PW-19` (`src/components/publisher/overview/`), checked against a fake API only. Post counts and Recent Posts use `GET /v1/news-media/posts`. The analytics APIs in §3 (`/dashboard/summary`, `/dashboard/performance`, `/dashboard/popular`) are **not built**; until they are, the website shows "No data yet". `/dashboard/popular` returns `{ items }` with the same rows as `GET /posts`, plus `badge` and `avgReadSeconds`.
+
+**Decided while building:** no Under Review banner (only approved accounts reach this page); Drafts says "Saved, not published"; Total Posts counts every post, as the design's "All time created" says.
+
 ---
 
 ## 1. What the design contains
