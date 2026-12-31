@@ -4,7 +4,7 @@ import Icon from "@/components/onboarding/Icon";
 import Footer from "@/components/Footer";
 
 export const metadata = {
-  title: "News & Media Account Onboarding | Pintree",
+  title: "News & Media Account Onboarding",
   description:
     "Apply for official verification and certification as a News & Media publisher, broadcaster, or digital journal on Pintree.",
 };

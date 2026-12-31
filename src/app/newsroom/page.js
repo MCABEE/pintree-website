@@ -2,7 +2,7 @@ import Footer from "@/components/Footer";
 import NewsroomView from "./NewsroomView";
 
 export const metadata = {
-  title: "Newsroom | Pintree",
+  title: "Newsroom",
   description:
     "The latest news, announcements, stories and updates from Pintree.",
 };

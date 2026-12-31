@@ -6,9 +6,9 @@ import Section9 from "@/components/about/Section9";
 import Footer from "@/components/Footer";
 
 export const metadata = {
-  title: "Pintree",
+  title: { absolute: "Pintree | Social App for People, Communities & Discovery" },
   description:
-    "Pintree — a social platform for meaningful connections, communities, and discovery.",
+    "Pintree is a social platform for meaningful connections. Meet people, join communities built around your interests, and discover conversations. Download the Pintree app.",
 };
 
 export default function Home() {

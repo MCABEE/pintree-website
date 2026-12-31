@@ -6,7 +6,7 @@ import { LEGAL_PAGE_COLUMN } from "@/components/legalDocumentIntro";
 export const TERMS_COLUMN = LEGAL_PAGE_COLUMN;
 
 export const metadata = {
-  title: "Terms of Service | Pintree",
+  title: "Terms of Service",
   description:
     "Guidelines that define your rights, responsibilities, and safe usage of Pintree's platform and community features.",
 };

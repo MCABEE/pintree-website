@@ -29,16 +29,17 @@ export async function generateMetadata({ params }) {
   try {
     const topic = await getTopicBySlugOrId(slug);
     if (!topic) {
-      return { title: "Topic — Pintree Help Center" };
+      return { title: "Help Center" };
     }
     return {
-      title: `${topic.heading} — Pintree Help Center`,
+      title: `${topic.heading} | Help Center`,
+      alternates: { canonical: `/support/topic/${getTopicSlug(topic)}` },
       description:
         topic.subHeading ||
         `Help articles and documentation for ${topic.heading} on Pintree.`,
     };
   } catch {
-    return { title: "Help Center — Pintree" };
+    return { title: "Help Center" };
   }
 }
 

@@ -1,5 +1,6 @@
 import localFont from "next/font/local";
 import Navbar from "@/components/Navbar";
+import { SITE_URL } from "@/config/site";
 import "./globals.css";
 
 const inter = localFont({
@@ -47,15 +48,15 @@ const aeonikLight = localFont({
 const META_LOGO = "/Group-1410097144.svg";
 
 export const metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
-  ),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Pintree",
     template: "%s | Pintree",
   },
   description:
     "Pintree — a social platform for meaningful connections, communities, and discovery.",
+  // "./" resolves to the current page, so every page names itself as the original.
+  alternates: { canonical: "./" },
   icons: {
     icon: [{ url: META_LOGO, type: "image/svg+xml" }],
     shortcut: META_LOGO,
@@ -64,12 +65,37 @@ export const metadata = {
   openGraph: {
     type: "website",
     siteName: "Pintree",
-    images: [{ url: META_LOGO, alt: "Pintree" }],
   },
   twitter: {
-    card: "summary",
-    images: [META_LOGO],
+    card: "summary_large_image",
   },
+};
+
+// Tells Google the site's name, logo and official profiles.
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: "Pintree",
+      url: `${SITE_URL}/`,
+      logo: `${SITE_URL}${META_LOGO}`,
+      sameAs: [
+        "https://www.facebook.com/pintreeofficial",
+        "https://www.instagram.com/pintree_official",
+        "https://play.google.com/store/apps/details?id=com.mcabee.pintree",
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: "Pintree",
+      alternateName: ["Pintree App", "pintree.co"],
+      url: `${SITE_URL}/`,
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+  ],
 };
 
 export default function RootLayout({ children }) {
@@ -86,6 +112,12 @@ export default function RootLayout({ children }) {
       <body
         className={`bg-white ${inter.variable} ${plusJakartaSans.variable} ${playfairDisplay.variable} ${aeonikRegular.variable} ${aeonikMedium.variable} ${aeonikBold.variable} ${aeonikLight.variable} antialiased`}
       >
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c"),
+          }}
+        />
         <Navbar />
         {children}
       </body>

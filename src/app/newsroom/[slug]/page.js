@@ -34,11 +34,16 @@ export async function generateMetadata({ params }) {
   if (!article) {
     article = getArticle(slug);
   }
-  if (!article) return { title: "Newsroom | Pintree" };
+  if (!article) return { title: "Newsroom" };
 
   return {
-    title: `${article.title} | Pintree Newsroom`,
+    title: article.title,
     description: article.summary || article.excerpt || article.title,
+    openGraph: {
+      type: "article",
+      siteName: "Pintree",
+      ...(article.image && { images: [article.image] }),
+    },
   };
 }
 

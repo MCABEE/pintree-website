@@ -2,7 +2,9 @@ import AccountTypeSelection from "@/components/onboarding/AccountTypeSelection";
 import Footer from "@/components/Footer";
 
 export const metadata = {
-  title: "Account Onboarding | Pintree",
+  title: "Account Onboarding",
+  // Same content as /get-started.
+  alternates: { canonical: "/get-started" },
   description: "Get started with professional and public spaces on Pintree.",
 };
 

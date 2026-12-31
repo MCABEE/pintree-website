@@ -3,7 +3,7 @@ import CommunityGuidelinesContent from "@/components/CommunityGuidelinesContent"
 import { LEGAL_PAGE_COLUMN } from "@/components/legalDocumentIntro";
 
 export const metadata = {
-  title: "Community Guidelines | Pintree",
+  title: "Community Guidelines",
   description:
     "Our principles for respectful conversations, responsible sharing, and a trusted community space.",
 };

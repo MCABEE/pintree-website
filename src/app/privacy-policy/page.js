@@ -5,7 +5,7 @@ import { LEGAL_PAGE_COLUMN } from "@/components/legalDocumentIntro";
 export const PRIVACY_COLUMN = LEGAL_PAGE_COLUMN;
 
 export const metadata = {
-  title: "Privacy Policy | Pintree",
+  title: "Privacy Policy",
   description:
     "These terms govern your access to and use of Pintree's services, features, content, and community tools.",
 };
