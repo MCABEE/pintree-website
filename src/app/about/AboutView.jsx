@@ -170,6 +170,23 @@ const MILESTONES = [
     node: "bg-[#204654] text-[#A9E0F1]",
     icon: "flask",
   },
+  {
+    date: "2026 DEC",
+    title: "Public Launch",
+    body: "Pintree prepares to welcome its first wider community, unlocking invite-based onboarding and open discovery.",
+    flip: true,
+    badge: "Upcoming",
+    dateClass:
+      "rounded-full border border-[#CAFFA6]/60 bg-[#CAFFA6]/30 px-2.5 py-0.5 text-sm font-bold tracking-wide text-[#204654]",
+    stem: "bg-[#204654]/40",
+    dot: "bg-[#204654]",
+    ring: "#CAFFA6",
+    dash: "130 35",
+    ringWidth: 3,
+    rotate: "rotate-90",
+    node: "border-2 border-[#CAFFA6] bg-[#204654] text-[#CAFFA6] ring-4 ring-[#CAFFA6]/30",
+    icon: "globe",
+  },
 ];
 
 function Symbol({ name, className = "" }) {
@@ -465,12 +482,12 @@ function Timeline() {
             <div className="pointer-events-none absolute left-0 right-0 top-1/2 z-0 h-[2px] -translate-y-1/2 bg-[#E5E5E5]" />
             <div className="flex shrink-0 items-center">
               {MILESTONES.map((item) => (
-                <Milestone key={item.date} item={item} />
+                <Milestone key={item.title} item={item} />
               ))}
             </div>
             <div className="flex shrink-0 items-center" aria-hidden>
               {MILESTONES.map((item) => (
-                <Milestone key={`${item.date}-loop`} item={item} />
+                <Milestone key={`${item.title}-loop`} item={item} />
               ))}
             </div>
           </div>
