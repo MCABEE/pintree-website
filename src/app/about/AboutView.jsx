@@ -159,10 +159,9 @@ const MILESTONES = [
   },
   {
     date: "2026 DEC",
-    title: "Public Launch",
-    body: "Pintree prepares to welcome its first wider community, unlocking invite-based onboarding and open discovery.",
+    title: "Beta Begins",
+    body: "Pintree opens its doors to a small circle of friends, well-wishers and early supporters for its first real-world trial. Their feedback helps us refine the experience ahead of the public launch.",
     flip: true,
-    badge: "Upcoming",
     dateClass:
       "rounded-full border border-[#CAFFA6]/60 bg-[#CAFFA6]/30 px-2.5 py-0.5 text-sm font-bold tracking-wide text-[#204654]",
     stem: "bg-[#204654]/40",
@@ -285,7 +284,7 @@ function Milestone({ item }) {
 
   return (
     <div className="relative z-10 flex w-[300px] shrink-0 flex-col items-center px-4 text-center sm:w-[320px]">
-      <div className="flex h-[140px] flex-col items-center justify-end pb-1">
+      <div className="flex h-[190px] flex-col items-center justify-end pb-1">
         {item.flip ? (
           <>
             {copy}
@@ -303,7 +302,7 @@ function Milestone({ item }) {
           <MilestoneIcon name={item.icon} />
         </div>
       </div>
-      <div className="flex h-[170px] flex-col items-center pt-1">
+      <div className="flex h-[190px] flex-col items-center pt-1">
         {item.flip ? <div className="pt-5">{date}</div> : (
           <>
             <div className="mb-3">{stem}</div>
