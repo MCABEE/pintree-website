@@ -132,7 +132,7 @@ const MILESTONES = [
     icon: "idea",
   },
   {
-    date: "2026 JAN",
+    date: "2026 APR",
     title: "Development Begins",
     body: "The initial concept moves into product development with core architectural and design sprints.",
     flip: true,
@@ -145,7 +145,7 @@ const MILESTONES = [
     icon: "launch",
   },
   {
-    date: "2026 JUN",
+    date: "2026 OCT",
     title: "MVP Ready",
     body: "The first working version brings Pintree's core social experiences together for early alpha feedback.",
     flip: false,
@@ -162,16 +162,13 @@ const MILESTONES = [
     title: "Beta Begins",
     body: "Pintree opens its doors to a small circle of friends, well-wishers and early supporters for its first real-world trial. Their feedback helps us refine the experience ahead of the public launch.",
     flip: true,
-    dateClass:
-      "rounded-full border border-[#CAFFA6]/60 bg-[#CAFFA6]/30 px-2.5 py-0.5 text-sm font-bold tracking-wide text-[#204654]",
-    stem: "bg-[#204654]/40",
+    stem: "bg-[#204654]/30",
     dot: "bg-[#204654]",
-    ring: "#CAFFA6",
-    dash: "130 35",
-    ringWidth: 3,
-    rotate: "rotate-90",
-    node: "border-2 border-[#CAFFA6] bg-[#204654] text-[#CAFFA6] ring-4 ring-[#CAFFA6]/30",
-    icon: "globe",
+    ring: "#204654",
+    dash: "115 45",
+    rotate: "rotate-45",
+    node: "bg-[#204654] text-[#A9E0F1]",
+    icon: "flask",
   },
 ];
 
@@ -250,6 +247,15 @@ function MilestoneIcon({ name }) {
       </svg>
     );
   }
+  if (name === "flask") {
+    return (
+      <svg {...common}>
+        <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" />
+        <path d="M8.5 2h7" />
+        <path d="M7 16h10" />
+      </svg>
+    );
+  }
   return (
     <svg {...common}>
       <circle cx="12" cy="12" r="10" />
@@ -266,7 +272,7 @@ function Milestone({ item }) {
   const copy = (
     <div className="text-center">
       <div className="inline-flex items-center gap-1.5">
-        <h3 className="font-aeonik-regular text-base font-bold tracking-tight text-[#202020]">{item.title}</h3>
+        <h3 className="font-jakarta text-base font-bold tracking-tight text-[#202020]">{item.title}</h3>
         {item.badge ? (
           <span className="rounded-full bg-[#CAFFA6] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#204654]">
             {item.badge}
@@ -298,7 +304,7 @@ function Milestone({ item }) {
         <svg className={`absolute inset-0 h-full w-full ${item.rotate}`} viewBox="0 0 56 56" fill="none" aria-hidden>
           <circle cx="28" cy="28" r="26" stroke={item.ring} strokeWidth={item.ringWidth || 2} strokeLinecap="round" strokeDasharray={item.dash} />
         </svg>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-full shadow-sm transition-transform duration-200 group-hover/node:scale-110 ${item.node}`}>
+        <div className={`flex h-10 w-10 items-center justify-center rounded-xl shadow-sm transition-transform duration-200 group-hover/node:scale-110 ${item.node}`}>
           <MilestoneIcon name={item.icon} />
         </div>
       </div>
